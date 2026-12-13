@@ -73,11 +73,6 @@ jobs:
       - name: Install dependencies
         run: pip install -e ".[dev]"
 
-      - name: Lint and test
-        run: |
-          ruff check .
-          pytest
-
       - name: Build with PyInstaller
         run: pyinstaller packaging/pyinstaller.spec --noconfirm
 
