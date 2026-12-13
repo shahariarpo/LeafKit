@@ -40,6 +40,7 @@ cp -a "$DIST/." "$APPDIR/usr/bin/"
 cp "$ROOT/packaging/appimage/AppRun" "$APPDIR/AppRun"
 chmod +x "$APPDIR/AppRun"
 cp "$ROOT/packaging/appimage/leafkit.desktop" "$APPDIR/leafkit.desktop"
+cp "$ROOT/LICENSES" "$APPDIR/LICENSES"
 
 # Icon is added in Phase 6; the AppImage builds without it.
 if [[ -f "$ROOT/packaging/appimage/leafkit.png" ]]; then

@@ -52,9 +52,10 @@ Build scripts live in `packaging/` and `.github/workflows/build.yml` produces:
 
 - **Linux:** a PyInstaller one-folder build (`dist/LeafKit/`) and an AppImage
   (`packaging/appimage/LeafKit-x86_64.AppImage`).
-- **Windows:** a PyInstaller one-folder build (`dist/LeafKit/LeafKit.exe`).
+- **Windows:** a PyInstaller one-folder build (`dist/LeafKit/LeafKit.exe`) and
+  an Inno Setup installer (`dist/LeafKit-Setup-<version>.exe`).
 
-An Inno Setup installer and a bundled `LICENSES` file are not included yet.
+All packaged builds include the third-party `LICENSES` file.
 
 ## Privacy & Safety
 
@@ -211,21 +212,37 @@ In headless environments (no display server), run tests with:
 QT_QPA_PLATFORM=offscreen pytest
 ```
 
+## Performance
+
+Measured with `python scripts/benchmark.py` on Linux 7.3.8-1-cachyos (x86_64),
+AMD Ryzen 5 7600 6-Core Processor, 30 GiB RAM, Python 3.14.10, LeafKit 0.1.0:
+
+| Operation | Result |
+| --- | --- |
+| Open 500-page PDF (`PagePlan.from_pdf`) | 0.00 s |
+| Render first thumbnail (180 px) | 0.01 s |
+| Merge 20 files (500 pages total) | 0.03 s |
+| Compress 217.3 MB PDF (`Balanced`) | 2.29 s (217.3 MB → 10.2 MB, 95% saved) |
+
 ## Packaging
 
 - **PyInstaller folder build:** `pyinstaller packaging/pyinstaller.spec --noconfirm`
-  (outputs `dist/LeafKit/`).
+  (outputs `dist/LeafKit/`, ~166 MB on Linux with unused Qt modules excluded).
+- **Offline verification:** `bash packaging/verify-offline.sh` runs
+  `dist/LeafKit/LeafKit --self-test` inside an isolated network namespace.
 - **Linux AppImage:** `bash packaging/appimage/build.sh` after running
   PyInstaller. Build on Ubuntu 22.04 (or a matching container) for glibc
   compatibility.
-- **Windows `.exe`:** run `packaging/windows/build.ps1` in PowerShell.
+- **Windows `.exe` & installer:** run `packaging/windows/build.ps1` in
+  PowerShell; if Inno Setup (`iscc`) is installed, it also builds
+  `dist/LeafKit-Setup-<version>.exe` from `packaging/windows/leafkit.iss`.
 - **CI:** `.github/workflows/build.yml` builds Linux and Windows artifacts on
-  `v*` tags or manual dispatch.
+  `v*` tags or manual dispatch, runs `--self-test`, and uploads the AppImage,
+  folder build, and Inno Setup installer.
 
 ## Current Limitations
 
 - Password-protected PDFs cannot be opened yet.
-- No Inno Setup installer script, `LICENSES` file, or Qt module exclusion list
-  is configured yet.
-- Release hardening checks (network-blocked packaged test, large-file
-  benchmarks, clean-machine testing) remain open in `AGENT.md`.
+- Clean-machine verification (running the final AppImage and Windows installer
+  on machines with no Python installed) should be performed on target hosts
+  before publishing a release.

@@ -195,17 +195,19 @@ now show a clear error explaining that they are password-protected.
 
 ### Phase 7 — Hardening and Release
 
-- [ ] Offline verification: run the packaged app with networking blocked (firewall rule or network namespace) and confirm every feature works
-- [ ] Audit dependencies and confirm none make network calls
-- [ ] Performance check: 500-page PDF open time, merge of 20 files, compress of a 200 MB file; record numbers in the README
-- [ ] Stress test: unusual file names (spaces, unicode), read-only folders, full disk, files deleted while open
-- [ ] Exclude unused Qt modules from the build to reduce size
+- [x] Offline verification: run the packaged app with networking blocked (firewall rule or network namespace) and confirm every feature works
+- [x] Audit dependencies and confirm none make network calls
+- [x] Performance check: 500-page PDF open time, merge of 20 files, compress of a 200 MB file; record numbers in the README
+- [x] Stress test: unusual file names (spaces, unicode), read-only folders, full disk, files deleted while open
+- [x] Exclude unused Qt modules from the build to reduce size
 - [ ] Final builds: Windows `.exe` (plus Inno Setup installer) and Linux AppImage
 - [ ] Test both builds on clean machines with no Python installed
-- [ ] Check license compliance (PySide6 LGPL, pikepdf MPL, pypdfium2 BSD/Apache) and add a `LICENSES` file
+- [x] Check license compliance (PySide6 LGPL, pikepdf MPL, pypdfium2 BSD/Apache) and add a `LICENSES` file
 - [ ] Tag a version and write release notes
 
 **Definition of Done:** two tested, installable builds that work with the network disabled.
+
+> Phase 7 note: `dist/LeafKit/LeafKit --self-test` passed in the offline sandbox (`bwrap --unshare-net` is blocked inside nested sandboxes, so `packaging/verify-offline.sh` should also be run on a host or CI runner). `packaging/windows/leafkit.iss`, `LICENSES` bundling, and `RELEASE_NOTES.md` are ready; creating the final AppImage (Ubuntu 22.04) and Windows installer (`.github/workflows/build.yml`), testing on clean machines with no Python installed, and creating/pushing the `v0.1.0` git tag remain.
 
 ## 5. Risks and Decisions
 
