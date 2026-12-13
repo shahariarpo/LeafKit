@@ -2,11 +2,52 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pikepdf
 import pytest
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+from leafkit.ui import theme
+from leafkit.ui.settings import Settings
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _isolated_qsettings(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """Never read or write the developer's real LeafKit settings."""
+    QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+    QSettings.setPath(
+        QSettings.Format.IniFormat,
+        QSettings.Scope.UserScope,
+        str(tmp_path_factory.mktemp("qsettings")),
+    )
+
+
+@pytest.fixture(autouse=True)
+def _clean_qsettings(_isolated_qsettings: None) -> None:
+    backend = QSettings("LeafKit", "LeafKit")
+    backend.clear()
+    backend.sync()
+
+
+@pytest.fixture(autouse=True)
+def _reset_theme_state() -> Iterator[None]:
+    """Isolate cached desktop palettes between tests."""
+    theme.reset_theme_state()
+    yield
+    theme.reset_theme_state()
+
+
+@pytest.fixture
+def settings_backend_path(tmp_path: Path) -> Path:
+    return tmp_path / "settings.ini"
+
+
+@pytest.fixture
+def settings(settings_backend_path: Path) -> Settings:
+    return Settings(QSettings(str(settings_backend_path), QSettings.Format.IniFormat))
 
 
 @pytest.fixture(autouse=True)
@@ -41,6 +82,16 @@ def _no_modal_dialogs(monkeypatch: pytest.MonkeyPatch) -> None:
         QFileDialog,
         "getOpenFileName",
         staticmethod(lambda *a, **k: ("", "")),
+    )
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileNames",
+        staticmethod(lambda *a, **k: ([], "")),
+    )
+    monkeypatch.setattr(
+        QFileDialog,
+        "getExistingDirectory",
+        staticmethod(lambda *a, **k: ""),
     )
 
 

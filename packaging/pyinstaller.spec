@@ -13,14 +13,16 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(SPECPATH).resolve().parent
 SRC = PROJECT_ROOT / "src"
+ICON = PROJECT_ROOT / "packaging" / "leafkit.ico"
 
 a = Analysis(
     [str(SRC / "leafkit" / "__main__.py")],
     pathex=[str(SRC)],
     binaries=[],
     datas=[
-        # Stylesheet is loaded at runtime in Phase 6.
+        # Loaded at runtime by theme.py and icon.py.
         (str(SRC / "leafkit" / "ui" / "styles.qss"), "leafkit/ui"),
+        (str(SRC / "leafkit" / "ui" / "assets"), "leafkit/ui/assets"),
     ],
     hiddenimports=[],
     hookspath=[],
@@ -43,6 +45,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
+    icon=str(ICON) if ICON.exists() else None,
 )
 
 coll = COLLECT(

@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from leafkit.ui.main_window import MainWindow
-from leafkit.ui.thumbnail_view import ThumbnailView
 
 
 def test_main_window_has_thumbnail_view(qtbot) -> None:
@@ -14,7 +13,14 @@ def test_main_window_has_thumbnail_view(qtbot) -> None:
     window.show()
 
     assert window.windowTitle() == "LeafKit"
-    assert isinstance(window.centralWidget(), ThumbnailView)
+    assert window.tabs.count() == 4
+    assert window.tabs.widget(0) is window.view
+    assert [window.tabs.tabText(i) for i in range(4)] == [
+        "Edit pages",
+        "Merge",
+        "Split",
+        "Compress",
+    ]
     window.close()
 
 

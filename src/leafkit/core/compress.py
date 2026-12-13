@@ -28,7 +28,18 @@ from PIL import Image
 
 from leafkit.core.engine import open_pdf
 from leafkit.core.errors import CorruptPdfError
-from leafkit.core.fileio import atomic_write, check_input_file, ensure_distinct
+from leafkit.core.fileio import (
+    atomic_write,
+    check_input_file,
+    ensure_distinct,
+    ensure_output_available,
+)
+from leafkit.core.progress import (
+    CancelCheck,
+    ProgressCallback,
+    check_cancelled,
+    report,
+)
 
 #: Ignore tiny images (icons, logos, thumbnails); resampling them wastes time
 #: and usually makes the document bigger.
@@ -95,6 +106,8 @@ def compress(
     preset: CompressionPreset = CompressionPreset.BALANCED,
     *,
     overwrite: bool = False,
+    progress: ProgressCallback | None = None,
+    cancelled: CancelCheck | None = None,
 ) -> CompressionResult:
     """Compress ``input`` into ``output`` using ``preset``.
 
@@ -104,6 +117,7 @@ def compress(
     source = check_input_file(Path(input))
     output = Path(output)
     ensure_distinct(source, output)
+    ensure_output_available(output, overwrite=overwrite)
     if not isinstance(preset, CompressionPreset):
         raise ValueError(f"Unknown compression preset: {preset!r}")
     settings = _PRESET_SETTINGS[preset]
@@ -111,8 +125,11 @@ def compress(
 
     try:
         with open_pdf(source) as pdf:
+            total = len(pdf.pages) + 1  # pages to scan, then writing the output
+            report(progress, 0, total)
             pdf.remove_unreferenced_resources()
-            _recompress_images(pdf, settings)
+            _recompress_images(pdf, settings, progress=progress, cancelled=cancelled, total=total)
+            check_cancelled(cancelled)
             atomic_write(
                 output,
                 lambda temp_path: pdf.save(
@@ -139,6 +156,7 @@ def compress(
         new_size = original_size
         kept_original = True
 
+    report(progress, total, total)
     return CompressionResult(
         output=output,
         preset=preset,
@@ -148,15 +166,24 @@ def compress(
     )
 
 
-def _recompress_images(pdf: pikepdf.Pdf, settings: _PresetSettings) -> None:
+def _recompress_images(
+    pdf: pikepdf.Pdf,
+    settings: _PresetSettings,
+    *,
+    progress: ProgressCallback | None = None,
+    cancelled: CancelCheck | None = None,
+    total: int,
+) -> None:
     """Downsample and re-encode eligible images in place."""
     usage: dict[tuple[int, int], tuple[pikepdf.Stream, float]] = {}
 
-    for page in pdf.pages:
+    for index, page in enumerate(pdf.pages, start=1):
+        check_cancelled(cancelled)
         media = page.mediabox
         width_inches = float(media[2] - media[0]) / 72
         height_inches = float(media[3] - media[1]) / 72
         if width_inches <= 0 or height_inches <= 0:
+            report(progress, index, total)
             continue
         for stream in page.get_images().values():
             if not _is_eligible_image(stream):
@@ -168,8 +195,10 @@ def _recompress_images(pdf: pikepdf.Pdf, settings: _PresetSettings) -> None:
             previous = usage.get(key)
             if previous is None or effective_dpi > previous[1]:
                 usage[key] = (stream, effective_dpi)
+        report(progress, index, total)
 
     for stream, effective_dpi in usage.values():
+        check_cancelled(cancelled)
         _shrink_image(stream, effective_dpi, settings)
 
 

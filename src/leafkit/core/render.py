@@ -84,7 +84,7 @@ def _open_document(path: Path) -> pdfium.PdfDocument:
                 pass
         except pikepdf.PasswordError as password_error:
             raise EncryptedPdfError(
-                f"{path.name} is password-protected. Provide the password to open it."
+                f"{path.name} is password-protected. LeafKit cannot open encrypted PDFs yet."
             ) from password_error
         except pikepdf.PdfError:
             pass

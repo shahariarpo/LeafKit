@@ -1,0 +1,413 @@
+"""UI tests for the merge, split, and compress screens."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import pikepdf
+import pytest
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+from leafkit.core.errors import OperationCancelled
+from leafkit.ui.compress_panel import CompressPanel
+from leafkit.ui.main_window import MainWindow
+from leafkit.ui.merge_panel import MergePanel
+from leafkit.ui.split_panel import MODE_EACH, MODE_EVERY_N, MODE_RANGES, SplitPanel
+
+
+def _wait_idle(qtbot, panel, timeout: int = 10_000) -> None:
+    qtbot.waitUntil(lambda: not panel.is_busy, timeout=timeout)
+
+
+def _answer_question(
+    monkeypatch: pytest.MonkeyPatch, answer: QMessageBox.StandardButton
+) -> list[str]:
+    prompts: list[str] = []
+
+    def fake(*args: object, **kwargs: object) -> QMessageBox.StandardButton:
+        prompts.append(str(args[2]))
+        return answer
+
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(fake))
+    return prompts
+
+
+def _capture_open_url(monkeypatch: pytest.MonkeyPatch) -> list[QUrl]:
+    urls: list[QUrl] = []
+    monkeypatch.setattr(
+        QDesktopServices, "openUrl", staticmethod(lambda url: urls.append(url) or True)
+    )
+    return urls
+
+
+def _page_count(path: Path) -> int:
+    with pikepdf.open(path) as pdf:
+        return len(pdf.pages)
+
+
+# -- merge ------------------------------------------------------------------
+
+
+def test_merge_adds_files_with_page_counts(qtbot, small_pdf: Path, varied_pdf: Path) -> None:
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+
+    panel.add_files([small_pdf, varied_pdf])
+
+    assert panel.file_list.count() == 2
+    assert "5 pages" in panel.file_list.item(0).text()
+    assert "3 pages" in panel.file_list.item(1).text()
+    assert panel.output_picker.path == small_pdf.parent / "merged.pdf"
+    assert panel.run_button.isEnabled()
+    panel.shutdown()
+
+
+def test_merge_add_button_uses_multi_file_dialog(
+    qtbot, small_pdf: Path, varied_pdf: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileNames",
+        staticmethod(lambda *a, **k: ([str(small_pdf), str(varied_pdf)], "PDF files (*.pdf)")),
+    )
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+
+    panel.add_button.click()
+
+    assert panel.file_list.count() == 2
+    panel.shutdown()
+
+
+def test_merge_skips_unreadable_files(
+    qtbot, small_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    warnings: list[str] = []
+
+    def fake(*args: object, **kwargs: object) -> QMessageBox.StandardButton:
+        warnings.append(str(args[2]))
+        return QMessageBox.StandardButton.Ok
+
+    monkeypatch.setattr(QMessageBox, "critical", staticmethod(fake))
+    bad = tmp_path / "bad.pdf"
+    bad.write_bytes(b"not a pdf")
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+
+    panel.add_files([small_pdf, bad])
+
+    assert panel.file_list.count() == 1
+    assert warnings and "readable PDF" in warnings[0]
+    panel.shutdown()
+
+
+def test_merge_remove_and_reorder(qtbot, small_pdf: Path, varied_pdf: Path) -> None:
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.add_files([small_pdf, varied_pdf])
+
+    item = panel.file_list.takeItem(0)
+    panel.file_list.insertItem(1, item)
+
+    assert panel.ordered_paths() == [varied_pdf, small_pdf]
+    panel.file_list.setCurrentRow(0)
+    panel.remove_button.click()
+    assert panel.ordered_paths() == [small_pdf]
+    panel.clear_button.click()
+    assert panel.ordered_paths() == []
+    assert not panel.run_button.isEnabled()
+    panel.shutdown()
+
+
+def test_merge_writes_the_combined_pdf(
+    qtbot, small_pdf: Path, varied_pdf: Path, tmp_path: Path
+) -> None:
+    target = tmp_path / "combined.pdf"
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.add_files([varied_pdf, small_pdf])
+    panel.output_picker.set_path(target)
+
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert _page_count(target) == 8
+    assert "Merged 2 files" in panel.status_label.text()
+    assert panel.open_folder_button.isVisible()
+    panel.shutdown()
+
+
+def test_merge_confirms_before_replacing(
+    qtbot, small_pdf: Path, varied_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "existing.pdf"
+    target.write_bytes(b"old")
+    prompts = _answer_question(monkeypatch, QMessageBox.StandardButton.Yes)
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.add_files([small_pdf, varied_pdf])
+    panel.output_picker.set_path(target)
+
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert prompts
+    assert _page_count(target) == 8
+    panel.shutdown()
+
+
+def test_merge_keeps_old_file_when_replace_is_declined(
+    qtbot, small_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "keep.pdf"
+    target.write_bytes(b"old")
+    _answer_question(monkeypatch, QMessageBox.StandardButton.No)
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.add_files([small_pdf])
+    panel.output_picker.set_path(target)
+
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert target.read_bytes() == b"old"
+    panel.shutdown()
+
+
+# -- split ------------------------------------------------------------------
+
+
+def test_split_validates_ranges_live(qtbot, small_pdf: Path) -> None:
+    panel = SplitPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.input_picker.set_path(small_pdf)
+    panel.mode_combo.setCurrentIndex(panel.mode_combo.findData(MODE_RANGES))
+
+    panel.ranges_edit.setText("2-4")
+    assert "1 file" in panel.validation_label.text()
+    assert panel.run_button.isEnabled()
+
+    panel.ranges_edit.setText("9")
+    assert "out of range" in panel.validation_label.text()
+    assert not panel.run_button.isEnabled()
+
+    panel.ranges_edit.setText("1-2, 4")
+    assert "2 files" in panel.validation_label.text()
+    assert panel.run_button.isEnabled()
+    panel.shutdown()
+
+
+def test_split_writes_ranges_and_opens_folder(
+    qtbot, small_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "parts"
+    urls = _capture_open_url(monkeypatch)
+    panel = SplitPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.input_picker.set_path(small_pdf)
+    panel.output_picker.set_path(folder)
+    panel.mode_combo.setCurrentIndex(panel.mode_combo.findData(MODE_RANGES))
+    panel.ranges_edit.setText("1-2, 4-5")
+
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert [path.name for path in sorted(folder.iterdir())] == [
+        "small_p1-2.pdf",
+        "small_p4-5.pdf",
+    ]
+    assert "Wrote 2 files" in panel.status_label.text()
+    panel.open_folder_button.click()
+    assert urls and urls[0].toLocalFile() == str(folder)
+    panel.shutdown()
+
+
+def test_split_every_n_pages_mode(qtbot, small_pdf: Path, tmp_path: Path) -> None:
+    folder = tmp_path / "by-two"
+    panel = SplitPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.input_picker.set_path(small_pdf)
+    panel.output_picker.set_path(folder)
+    panel.mode_combo.setCurrentIndex(panel.mode_combo.findData(MODE_EVERY_N))
+    panel.every_spin.setValue(2)
+
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert [path.name for path in sorted(folder.iterdir())] == [
+        "small_p1-2.pdf",
+        "small_p3-4.pdf",
+        "small_p5.pdf",
+    ]
+    panel.shutdown()
+
+
+def test_split_one_file_per_page_mode(qtbot, small_pdf: Path, tmp_path: Path) -> None:
+    folder = tmp_path / "each"
+    panel = SplitPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.input_picker.set_path(small_pdf)
+    panel.output_picker.set_path(folder)
+    panel.mode_combo.setCurrentIndex(panel.mode_combo.findData(MODE_EACH))
+
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert len(list(folder.iterdir())) == 5
+    panel.shutdown()
+
+
+def test_split_can_replace_existing_parts(
+    qtbot, small_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "parts"
+    prompts = _answer_question(monkeypatch, QMessageBox.StandardButton.Yes)
+    panel = SplitPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.input_picker.set_path(small_pdf)
+    panel.output_picker.set_path(folder)
+    panel.mode_combo.setCurrentIndex(panel.mode_combo.findData(MODE_RANGES))
+    panel.ranges_edit.setText("1")
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert prompts
+    assert (folder / "small_p1.pdf").exists()
+    panel.shutdown()
+
+
+# -- compress ---------------------------------------------------------------
+
+
+def test_compress_writes_output_and_shows_sizes(qtbot, small_pdf: Path, tmp_path: Path) -> None:
+    target = tmp_path / "smaller.pdf"
+    panel = CompressPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.input_picker.set_path(small_pdf)
+    panel.output_picker.set_path(target)
+
+    assert panel.sizes_label.text().startswith("Original size:")
+
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert target.exists()
+    assert "→" in panel.sizes_label.text()
+    assert panel.open_folder_button.isVisible()
+    panel.shutdown()
+
+
+def test_compress_confirms_before_replacing(
+    qtbot, small_pdf: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    target = tmp_path / "existing.pdf"
+    target.write_bytes(b"old")
+    prompts = _answer_question(monkeypatch, QMessageBox.StandardButton.Yes)
+    panel = CompressPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.input_picker.set_path(small_pdf)
+    panel.output_picker.set_path(target)
+
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert prompts
+    assert _page_count(target) == 5
+    panel.shutdown()
+
+
+# -- shared job plumbing ----------------------------------------------------
+
+
+def _slow_job(progress, cancelled) -> None:
+    progress(0, 10)
+    for step in range(1, 101):
+        if cancelled():
+            raise OperationCancelled("Cancelled.")
+        time.sleep(0.01)
+        progress(step, 100)
+
+
+def test_job_panel_blocks_double_submit(qtbot) -> None:
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+
+    assert panel.start_job(_slow_job) is True
+    assert panel.is_busy
+    assert panel.start_job(_slow_job) is False
+    assert not panel.run_button.isEnabled()
+
+    panel.cancel_button.click()
+    _wait_idle(qtbot, panel)
+    assert panel.status_label.text().startswith("Cancelled")
+    panel.shutdown()
+
+
+def test_cancel_emits_signal_and_reenables_form(qtbot) -> None:
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+
+    with qtbot.waitSignal(panel.job_cancelled, timeout=5000):
+        panel.start_job(_slow_job)
+        panel.cancel_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert not panel.is_busy
+    assert panel.add_button.isEnabled()
+    panel.shutdown()
+
+
+def test_main_window_cancels_running_jobs_on_close(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    window.merge_panel.start_job(_slow_job)
+    assert window.merge_panel.is_busy
+
+    window.close()
+
+    assert not window.merge_panel.is_busy
+
+
+def test_tool_tabs_disable_editor_actions(qtbot, small_pdf: Path) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    window.open_pdf(small_pdf)
+    window.view.select_rows([0])
+    assert window.rotate_right_action.isEnabled()
+    assert window._page_label.isVisible()
+
+    window.tabs.setCurrentWidget(window.merge_panel)
+
+    assert not window._page_label.isVisible()
+    assert not window.rotate_right_action.isEnabled()
+    assert not window.delete_action.isEnabled()
+
+    window.tabs.setCurrentWidget(window.view)
+
+    assert window._page_label.isVisible()
+    assert window.rotate_right_action.isEnabled()
+    window.close()

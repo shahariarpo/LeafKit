@@ -3,54 +3,183 @@
 A fast, fully offline desktop app to rotate, split, merge, and compress PDFs.
 No data ever leaves your computer.
 
-> Status: Phase 4 complete (page editing with undo/redo and safe saving).
+## Features
+
+- **Page editor** — view a lazy-rendered thumbnail grid, select pages, rotate
+  left/right, delete, and drag to reorder with full undo/redo.
+- **Merge** — combine multiple PDFs in order with drag-to-reorder and per-file
+  page counts.
+- **Split** — extract page ranges (`1-3, 5, 8-end`), split into chunks of N
+  pages, or write one file per page, with live range validation.
+- **Compress** — optimize PDF structure and downsample images with `Light`,
+  `Balanced`, and `Strong` presets, reporting before/after sizes.
+- **Background jobs** — Merge, Split, and Compress run off the UI thread with
+  progress reporting, cancellation, and atomic cleanup of temporary files.
+- **Themes & preferences** — follow the system palette, light mode, or dark
+  mode; configure default output folder and compression preset; reopen recent
+  files.
+
+## Install
+
+LeafKit requires Python 3.11 or newer. It runs on Linux, Windows, and macOS.
+
+### From source
+
+```bash
+git clone https://github.com/shahariarpo/LeafKit.git
+cd LeafKit
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e .
+```
+
+Start the app with either command:
+
+```bash
+leafkit
+python -m leafkit
+```
+
+You can also open a PDF directly from the command line:
+
+```bash
+leafkit document.pdf
+```
+
+### Packaged builds
+
+Build scripts live in `packaging/` and `.github/workflows/build.yml` produces:
+
+- **Linux:** a PyInstaller one-folder build (`dist/LeafKit/`) and an AppImage
+  (`packaging/appimage/LeafKit-x86_64.AppImage`).
+- **Windows:** a PyInstaller one-folder build (`dist/LeafKit/LeafKit.exe`).
+
+An Inno Setup installer and a bundled `LICENSES` file are not included yet.
+
+## Privacy & Safety
+
+LeafKit is offline by design:
+
+- No account, analytics, telemetry, crash reporting, or update checks.
+- No network code, and no dependencies that make network requests.
+- Every PDF operation runs locally on your machine.
+- Preferences (theme, default output folder, default compression preset, and
+  recent files) are stored locally through Qt's `QSettings`.
+
+The app never overwrites the source document you opened. Saves and tool outputs
+are written to temporary files first and moved into place atomically, and
+deleted pages only disappear from the copy you save.
+
+## Viewing & Editing
+
+Open a PDF via `leafkit file.pdf`, **File > Open**, **File > Open Recent**, or
+drag-and-drop. Thumbnails render lazily in the background for pages near the
+viewport, so large documents stay responsive. Use the zoom slider or menu
+shortcuts to adjust thumbnail size.
+
+In the **Edit pages** tab, select pages to rotate left/right or delete, or drag
+a selection to reorder pages. Thumbnails update immediately, and nothing is
+written to disk until you save. Saving asks for confirmation before replacing
+an existing target, and closing with unsaved edits prompts to save, discard, or
+cancel.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+O` | Open PDF |
+| `Ctrl+S` / `Ctrl+Shift+S` | Save / Save As |
+| `Ctrl+Q` | Quit |
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo |
+| `Ctrl+R` / `Ctrl+Shift+R` | Rotate right / left |
+| `Delete` | Delete selected pages |
+| `Ctrl+A` | Select all pages |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
+| `Ctrl+,` | Open Settings |
+
+> Password-protected PDFs are not supported yet and show a clear error when
+> opened.
+
+## Tools
+
+The main window has four tabs: **Edit pages**, **Merge**, **Split**, and
+**Compress**.
+
+- **Merge** combines PDFs in the order shown; add files, drag to reorder,
+  remove items, and inspect each file's page count before writing one output.
+- **Split** writes page ranges (`1-3, 5, 8-end`), chunks of N pages, or one
+  file per page. Range syntax is validated as you type against the document's
+  page count.
+- **Compress** applies a `Light`, `Balanced`, or `Strong` preset and reports
+  the before/after size and percentage saved.
+
+Every tool runs in a background thread with a progress bar and a **Cancel**
+button. Cancelling a split removes every temporary file and leaves no partial
+output; other tools only write their final output once processing completes.
+When a job finishes, **Open folder** opens the output location. Only one tool
+job can run at a time.
+
+## Settings & Recent Files
+
+Open **Edit > Settings** (`Ctrl+,`) to configure:
+
+- **Theme:** Follow system (uses the desktop's own palette and updates live),
+  Light, or Dark.
+- **Default output folder:** starting folder for save dialogs and tool outputs.
+  Leave empty to save next to the input file.
+- **Default compression preset:** preselected in the **Compress** tab.
+
+Up to 10 recently opened PDFs appear under **File > Open Recent**. Missing
+files are removed automatically when selected, and **Clear Recent Files**
+resets the list.
 
 ## Compression
 
-Three presets trade quality for size: `Light` (high quality), `Balanced`
-(default), and `Strong` (smallest). Images are downsampled to the preset's DPI
-and re-encoded as JPEG; images that are already small or use unsupported
-encodings are left untouched. If compression would make the file bigger, the
-original bytes are kept and the result reports "no savings" (0%).
+Compression removes unreferenced resources, recompresses Flate streams, writes
+object streams, and downsamples eligible images (8-bit `FlateDecode` /
+`DCTDecode` images without masks that meet minimum size thresholds) to JPEG:
+
+| Preset | Max DPI | JPEG Quality |
+| --- | --- | --- |
+| `Light` | 300 | 90 |
+| `Balanced` (default) | 200 | 82 |
+| `Strong` | 120 | 65 |
+
+If compression does not reduce the file size, LeafKit keeps the original bytes
+and reports no savings (0%).
 
 **Ghostscript is intentionally not bundled.** It is AGPL-licensed, which is
-incompatible with shipping this app, and adds significant packaging complexity.
-It may be offered later as an optional external tool.
+incompatible with shipping this app, and adds packaging complexity.
 
-## Viewing
+## Architecture
 
-`leafkit` opens a PDF (`leafkit file.pdf`, File > Open, or drag-and-drop) and
-shows a grid of page thumbnails. Thumbnails render in the background and only
-for the pages near the viewport, so large documents stay responsive; the zoom
-slider scales the grid. Pages can be selected with click, Ctrl+click,
-Shift+click, and Ctrl+A.
+```text
+src/leafkit/
+  app.py          Entry point
+  core/           UI-free PDF engine (merge, split, rotate, compress, render, ranges, file I/O)
+  ui/             PySide6 main window, thumbnail view, tool panels, workers, settings, theme
+tests/
+  core/           Core engine and architecture tests
+  ui/             PySide6 / pytest-qt UI tests
+packaging/
+  pyinstaller.spec
+  appimage/       AppImage build script, AppRun, desktop file, icon
+  windows/        PowerShell build script
+```
 
-## Editing
+`core/` must never import `PySide6`; this rule is enforced by
+`tests/core/test_architecture.py`.
 
-Select pages and rotate them left/right or delete them; drag a selection to
-reorder pages. Thumbnails update immediately, and nothing is written to disk
-until you save. Undo/redo covers every edit.
+## Dependencies & Licenses
 
-- Ctrl+R / Ctrl+Shift+R — rotate right / left
-- Delete — delete selected pages
-- Ctrl+Z / Ctrl+Shift+Z — undo / redo
-- Ctrl+S / Ctrl+Shift+S — save / save as
+Pinned runtime dependencies from `pyproject.toml`:
 
-Saving always writes a new file: LeafKit never overwrites the source PDF, and
-asks for confirmation before replacing any existing target. Closing with
-unsaved edits prompts to save, discard, or cancel.
-
-## Dependencies and licenses
-
-| Package | License |
-| --- | --- |
-| PySide6 | LGPL-3.0 |
-| pikepdf | MPL-2.0 |
-| pypdfium2 | BSD-3-Clause / Apache-2.0 |
-| Pillow | HPND (permissive) |
-
-None of these dependencies make network requests. A `LICENSES` file ships in
-Phase 7.
+| Package | Version | License |
+| --- | --- | --- |
+| PySide6 | `6.12.1` | LGPL-3.0 |
+| pikepdf | `10.18.4` | MPL-2.0 |
+| pypdfium2 | `5.15.2` | BSD-3-Clause / Apache-2.0 |
+| Pillow | `13.0.0` | HPND (permissive) |
 
 ## Development
 
@@ -68,7 +197,7 @@ Run the app:
 python -m leafkit
 ```
 
-Run lint and tests:
+Run lint, format checks, and tests:
 
 ```bash
 ruff check .
@@ -76,10 +205,27 @@ ruff format --check .
 pytest
 ```
 
+In headless environments (no display server), run tests with:
+
+```bash
+QT_QPA_PLATFORM=offscreen pytest
+```
+
 ## Packaging
 
-- Linux: `packaging/pyinstaller.spec` builds a `dist/LeafKit/` folder.
-- Linux AppImage: `packaging/appimage/build.sh` (must run on Ubuntu 22.04 or a
-  matching container, not a rolling distro — see the script header).
-- Windows `.exe`: `packaging/windows/build.ps1` (or the GitHub Actions workflow
-  in `.github/workflows/build.yml`).
+- **PyInstaller folder build:** `pyinstaller packaging/pyinstaller.spec --noconfirm`
+  (outputs `dist/LeafKit/`).
+- **Linux AppImage:** `bash packaging/appimage/build.sh` after running
+  PyInstaller. Build on Ubuntu 22.04 (or a matching container) for glibc
+  compatibility.
+- **Windows `.exe`:** run `packaging/windows/build.ps1` in PowerShell.
+- **CI:** `.github/workflows/build.yml` builds Linux and Windows artifacts on
+  `v*` tags or manual dispatch.
+
+## Current Limitations
+
+- Password-protected PDFs cannot be opened yet.
+- No Inno Setup installer script, `LICENSES` file, or Qt module exclusion list
+  is configured yet.
+- Release hardening checks (network-blocked packaged test, large-file
+  benchmarks, clean-machine testing) remain open in `AGENT.md`.

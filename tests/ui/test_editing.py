@@ -8,8 +8,8 @@ from pathlib import Path
 import pikepdf
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
-from PySide6.QtGui import QDropEvent, QKeySequence
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtGui import QDragEnterEvent, QDropEvent, QKeySequence
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from leafkit.core.pagedoc import PagePlan
 from leafkit.ui.main_window import MainWindow
@@ -75,6 +75,16 @@ def _drop_event(position: QPoint, mime: QMimeData) -> QDropEvent:
     return QDropEvent(
         QPointF(position),
         Qt.DropAction.MoveAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+
+
+def _drag_enter(position: QPoint, mime: QMimeData) -> QDragEnterEvent:
+    return QDragEnterEvent(
+        QPointF(position),
+        Qt.DropAction.CopyAction,
         mime,
         Qt.MouseButton.LeftButton,
         Qt.KeyboardModifier.NoModifier,
@@ -297,6 +307,44 @@ def test_dropping_a_pdf_file_opens_it(qtbot, small_pdf: Path, varied_pdf: Path) 
     assert window.plan is not None
     assert window.plan.source == varied_pdf
     assert window.view.page_count == 3
+
+
+def test_real_drop_events_reach_the_thumbnail_view(
+    qtbot, small_pdf: Path, varied_pdf: Path
+) -> None:
+    window = _open(qtbot, small_pdf)
+    view = window.view
+    assert view.viewport().acceptDrops()
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(varied_pdf))])
+
+    enter = _drag_enter(QPoint(10, 10), mime)
+    QApplication.sendEvent(view.viewport(), enter)
+    assert enter.isAccepted()
+
+    QApplication.sendEvent(view.viewport(), _drop_event(QPoint(10, 10), mime))
+
+    assert window.plan is not None
+    assert window.plan.source == varied_pdf
+    assert window.view.page_count == 3
+
+
+def test_dropping_a_pdf_anywhere_on_the_window_opens_it(
+    qtbot, small_pdf: Path, varied_pdf: Path
+) -> None:
+    window = _open(qtbot, small_pdf)
+    window.tabs.setCurrentWidget(window.merge_panel)
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(varied_pdf))])
+
+    enter = _drag_enter(QPoint(10, 10), mime)
+    QApplication.sendEvent(window, enter)
+    assert enter.isAccepted()
+    QApplication.sendEvent(window, _drop_event(QPoint(10, 10), mime))
+
+    assert window.plan is not None
+    assert window.plan.source == varied_pdf
+    assert window.tabs.currentWidget() is window.view
 
 
 def test_pages_dropped_signal_reorders(qtbot, small_pdf: Path) -> None:

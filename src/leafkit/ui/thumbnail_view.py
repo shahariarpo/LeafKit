@@ -20,7 +20,7 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QPainter, QPixmap
+from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QListView
 
 from leafkit.core.errors import LeafKitError
@@ -34,7 +34,22 @@ VISIBLE_MARGIN = 8
 
 PAGE_MIME_TYPE = "application/x-leafkit-pages"
 
+EMPTY_STATE_TITLE = "Drop a PDF here to start"
+EMPTY_STATE_HINT = "or choose File ▸ Open"
+
 RenderRequest = tuple[int, int, int]  # row, source page, extra rotation
+
+
+def dropped_pdf(event: QDragEnterEvent | QDropEvent) -> Path | None:
+    """The first local PDF in a drag event's URLs, if any."""
+    data = event.mimeData()
+    if not data.hasUrls():
+        return None
+    for url in data.urls():
+        path = Path(url.toLocalFile())
+        if path.is_file() and path.suffix.lower() == ".pdf":
+            return path
+    return None
 
 
 def _placeholder_pixmap(width: int) -> QPixmap:
@@ -312,6 +327,8 @@ class ThumbnailView(QListView):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setDragEnabled(True)
         self.setAcceptDrops(True)
+        # Drag events are delivered to the viewport, not to the view itself.
+        self.viewport().setAcceptDrops(True)
         self.setDropIndicatorShown(True)
         self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
@@ -341,6 +358,11 @@ class ThumbnailView(QListView):
     @property
     def thumbnail_width(self) -> int:
         return self._thumbnails.page_width
+
+    @property
+    def empty_state_text(self) -> str:
+        """The hint shown when no document is open."""
+        return EMPTY_STATE_TITLE
 
     def open_pdf(self, path: Path) -> None:
         """Load ``path``; raises :class:`LeafKitError` for unreadable PDFs."""
@@ -385,19 +407,19 @@ class ThumbnailView(QListView):
     # -- drag and drop -------------------------------------------------
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
-        if self._dropped_pdf(event) is not None or self._has_page_drag(event):
+        if dropped_pdf(event) is not None or self._has_page_drag(event):
             event.acceptProposedAction()
             return
         event.ignore()
 
     def dragMoveEvent(self, event) -> None:
-        if self._dropped_pdf(event) is not None or self._has_page_drag(event):
+        if dropped_pdf(event) is not None or self._has_page_drag(event):
             event.acceptProposedAction()
             return
         event.ignore()
 
     def dropEvent(self, event: QDropEvent) -> None:
-        pdf = self._dropped_pdf(event)
+        pdf = dropped_pdf(event)
         if pdf is not None:
             event.acceptProposedAction()
             self.files_dropped.emit(str(pdf))
@@ -411,16 +433,6 @@ class ThumbnailView(QListView):
 
     def _has_page_drag(self, event) -> bool:
         return event.mimeData().hasFormat(PAGE_MIME_TYPE)
-
-    def _dropped_pdf(self, event) -> Path | None:
-        data = event.mimeData()
-        if not data.hasUrls():
-            return None
-        for url in data.urls():
-            path = Path(url.toLocalFile())
-            if path.is_file() and path.suffix.lower() == ".pdf":
-                return path
-        return None
 
     def _drop_target(self, position: QPoint) -> int:
         """Insertion index for a drop at ``position``."""
@@ -493,6 +505,39 @@ class ThumbnailView(QListView):
 
     def _on_thumbnail_ready(self, row: int, generation: int, png: bytes) -> None:
         self._thumbnails.apply_thumbnail(row, generation, png)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self._thumbnails.page_count != 0:
+            return
+        painter = QPainter(self.viewport())
+        try:
+            rect = self.viewport().rect()
+            title_font = painter.font()
+            if title_font.pointSizeF() > 0:
+                title_font.setPointSizeF(title_font.pointSizeF() + 8)
+            title_font.setBold(True)
+            painter.setFont(title_font)
+            painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+            painter.drawText(
+                rect.adjusted(0, 0, 0, -28),
+                Qt.AlignmentFlag.AlignCenter,
+                EMPTY_STATE_TITLE,
+            )
+
+            hint_font = painter.font()
+            if hint_font.pointSizeF() > 0:
+                hint_font.setPointSizeF(max(9.0, hint_font.pointSizeF() - 8))
+            hint_font.setBold(False)
+            painter.setFont(hint_font)
+            painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
+            painter.drawText(
+                rect.adjusted(0, 36, 0, 0),
+                Qt.AlignmentFlag.AlignCenter,
+                EMPTY_STATE_HINT,
+            )
+        finally:
+            painter.end()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

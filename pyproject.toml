@@ -30,6 +30,9 @@ leafkit = "leafkit.app:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"leafkit.ui" = ["styles.qss", "assets/*.svg"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"

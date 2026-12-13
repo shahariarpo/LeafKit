@@ -11,6 +11,10 @@ class LeafKitError(Exception):
     """Base class for every error raised by LeafKit's core."""
 
 
+class OperationCancelled(LeafKitError):
+    """A long-running operation stopped because the user cancelled it."""
+
+
 class InputFileError(LeafKitError):
     """An input path is missing, is not a file, or cannot be read."""
 

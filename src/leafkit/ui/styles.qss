@@ -1,1 +1,302 @@
-/* LeafKit stylesheet. Populated in Phase 6. */
+/* LeafKit theme. Colors are %TOKEN% placeholders filled in by theme.py. */
+
+QMainWindow,
+QDialog {
+    background-color: %WINDOW%;
+    color: %TEXT%;
+}
+
+QWidget {
+    color: %TEXT%;
+}
+
+QMenuBar {
+    background-color: %WINDOW%;
+    color: %TEXT%;
+    border-bottom: 1px solid %BORDER%;
+}
+
+QMenuBar::item {
+    background: transparent;
+    padding: 6px 10px;
+    border-radius: 6px;
+}
+
+QMenuBar::item:selected {
+    background-color: %ALT%;
+}
+
+QMenu {
+    background-color: %BASE%;
+    color: %TEXT%;
+    border: 1px solid %BORDER%;
+    padding: 6px;
+}
+
+QMenu::item {
+    padding: 6px 26px 6px 22px;
+    border-radius: 4px;
+}
+
+QMenu::item:selected {
+    background-color: %SELECTION%;
+    color: %SELECTION_TEXT%;
+}
+
+QMenu::item:disabled {
+    color: %MUTED%;
+}
+
+QMenu::separator {
+    height: 1px;
+    background-color: %BORDER%;
+    margin: 6px 10px;
+}
+
+QToolBar {
+    background-color: %BASE%;
+    border: none;
+    border-bottom: 1px solid %BORDER%;
+    spacing: 4px;
+    padding: 6px;
+}
+
+QToolBar::separator {
+    width: 1px;
+    background-color: %BORDER%;
+    margin: 2px 6px;
+}
+
+QToolButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 5px 10px;
+}
+
+QToolButton:hover {
+    background-color: %ALT%;
+    border-color: %BORDER%;
+}
+
+QToolButton:pressed {
+    background-color: %BORDER%;
+}
+
+QToolButton:disabled {
+    color: %MUTED%;
+}
+
+QTabWidget::pane {
+    background-color: %BASE%;
+    border: 1px solid %BORDER%;
+    border-radius: 8px;
+    top: -1px;
+}
+
+QTabBar::tab {
+    background: transparent;
+    color: %MUTED%;
+    padding: 8px 18px;
+    margin: 4px 4px 0 0;
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
+}
+
+QTabBar::tab:selected {
+    background-color: %BASE%;
+    color: %TEXT%;
+    border: 1px solid %BORDER%;
+    border-bottom-color: %BASE%;
+}
+
+QTabBar::tab:hover:!selected {
+    background-color: %ALT%;
+    color: %TEXT%;
+}
+
+QPushButton {
+    background-color: %BASE%;
+    color: %TEXT%;
+    border: 1px solid %BORDER%;
+    border-radius: 6px;
+    padding: 6px 14px;
+}
+
+QPushButton:hover {
+    border-color: %ACCENT%;
+}
+
+QPushButton:pressed {
+    background-color: %ALT%;
+}
+
+QPushButton:default,
+QPushButton[accent="true"] {
+    background-color: %ACCENT%;
+    color: %ON_ACCENT%;
+    border-color: %ACCENT%;
+}
+
+QPushButton:default:hover,
+QPushButton[accent="true"]:hover {
+    background-color: %ACCENT_HOVER%;
+}
+
+QPushButton:default:disabled,
+QPushButton[accent="true"]:disabled {
+    background-color: %ALT%;
+    color: %MUTED%;
+    border-color: %BORDER%;
+}
+
+QPushButton:disabled {
+    background-color: %ALT%;
+    color: %MUTED%;
+    border-color: %BORDER%;
+}
+
+QLineEdit,
+QSpinBox,
+QComboBox {
+    background-color: %BASE%;
+    color: %TEXT%;
+    border: 1px solid %BORDER%;
+    border-radius: 6px;
+    padding: 6px 8px;
+    selection-background-color: %ACCENT%;
+    selection-color: %ON_ACCENT%;
+}
+
+QLineEdit:focus,
+QSpinBox:focus,
+QComboBox:focus {
+    border-color: %ACCENT%;
+}
+
+QLineEdit:disabled,
+QSpinBox:disabled,
+QComboBox:disabled {
+    background-color: %ALT%;
+    color: %MUTED%;
+}
+
+QComboBox QAbstractItemView {
+    background-color: %BASE%;
+    color: %TEXT%;
+    border: 1px solid %BORDER%;
+    selection-background-color: %SELECTION%;
+    selection-color: %SELECTION_TEXT%;
+    outline: none;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 22px;
+}
+
+QListView {
+    background-color: %BASE%;
+    border: 1px solid %BORDER%;
+    border-radius: 8px;
+    outline: none;
+}
+
+QListView::item {
+    border-radius: 6px;
+    padding: 2px;
+}
+
+QListView::item:selected {
+    background-color: %SELECTION%;
+    color: %SELECTION_TEXT%;
+}
+
+QProgressBar {
+    background-color: %ALT%;
+    border: none;
+    border-radius: 5px;
+    min-height: 16px;
+    max-height: 16px;
+    text-align: center;
+    color: %TEXT%;
+    font-size: 10px;
+}
+
+QProgressBar::chunk {
+    background-color: %ACCENT%;
+    border-radius: 5px;
+}
+
+QStatusBar {
+    background-color: %WINDOW%;
+    color: %MUTED%;
+    border-top: 1px solid %BORDER%;
+}
+
+QStatusBar::item {
+    border: none;
+}
+
+QScrollBar:vertical {
+    background: transparent;
+    width: 12px;
+    margin: 2px;
+}
+
+QScrollBar::handle:vertical {
+    background-color: %BORDER%;
+    border-radius: 5px;
+    min-height: 30px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background-color: %MUTED%;
+}
+
+QScrollBar:horizontal {
+    background: transparent;
+    height: 12px;
+    margin: 2px;
+}
+
+QScrollBar::handle:horizontal {
+    background-color: %BORDER%;
+    border-radius: 5px;
+    min-width: 30px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background-color: %MUTED%;
+}
+
+QScrollBar::add-line,
+QScrollBar::sub-line {
+    width: 0;
+    height: 0;
+}
+
+QScrollBar::add-page,
+QScrollBar::sub-page {
+    background: none;
+}
+
+QLabel[muted="true"] {
+    color: %MUTED%;
+}
+
+QLabel[role="heading"] {
+    font-size: 18px;
+    font-weight: 600;
+}
+
+QCheckBox {
+    spacing: 6px;
+}
+
+QToolTip {
+    background-color: %BASE%;
+    color: %TEXT%;
+    border: 1px solid %BORDER%;
+    padding: 5px;
+}
