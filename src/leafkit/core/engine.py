@@ -29,7 +29,7 @@ _ALLOWED_ROTATIONS = (90, 180, 270)
 
 def page_count(path: Path) -> int:
     """Return the number of pages in ``path``."""
-    with _open_pdf(path) as pdf:
+    with open_pdf(path) as pdf:
         return len(pdf.pages)
 
 
@@ -44,7 +44,7 @@ def merge(inputs: Sequence[Path], output: Path, *, overwrite: bool = False) -> P
         ensure_distinct(path, output)
 
     with ExitStack() as stack:
-        sources = [stack.enter_context(_open_pdf(path)) for path in paths]
+        sources = [stack.enter_context(open_pdf(path)) for path in paths]
         merged = pikepdf.new()
         for source in sources:
             merged.pages.extend(source.pages)
@@ -68,7 +68,7 @@ def split(
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    with _open_pdf(source) as pdf:
+    with open_pdf(source) as pdf:
         parsed = parse_page_ranges(ranges, len(pdf.pages))
         targets = [
             (page_range, output_dir / f"{source.stem}_p{page_range.label}.pdf")
@@ -130,7 +130,7 @@ def rotate(
         if angle not in _ALLOWED_ROTATIONS:
             raise InvalidRotationError(f"Rotation must be 90, 180, or 270 degrees, got {angle}.")
 
-    with _open_pdf(source) as pdf:
+    with open_pdf(source) as pdf:
         for page_number in rotations:
             _check_page_number(page_number, len(pdf.pages))
         for page_number, angle in rotations.items():
@@ -147,7 +147,7 @@ def delete_pages(
     output = Path(output)
     ensure_distinct(source, output)
 
-    with _open_pdf(source) as pdf:
+    with open_pdf(source) as pdf:
         count = len(pdf.pages)
         selected = sorted({int(page) for page in pages})
         for page_number in selected:
@@ -169,7 +169,7 @@ def reorder_pages(
     ensure_distinct(source, output)
 
     sequence = [int(page) for page in order]
-    with _open_pdf(source) as pdf:
+    with open_pdf(source) as pdf:
         count = len(pdf.pages)
         for page_number in sequence:
             _check_page_number(page_number, count)
@@ -181,7 +181,7 @@ def reorder_pages(
     return output
 
 
-def _open_pdf(path: Path) -> pikepdf.Pdf:
+def open_pdf(path: Path) -> pikepdf.Pdf:
     """Open ``path``, translating pikepdf failures into typed errors."""
     path = check_input_file(Path(path))
     try:

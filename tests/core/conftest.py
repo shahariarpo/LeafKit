@@ -7,11 +7,14 @@ fixtures are reproducible. Session scope: core functions only read them.
 from __future__ import annotations
 
 import hashlib
+import io
+import random
 from collections.abc import Callable
 from pathlib import Path
 
 import pikepdf
 import pytest
+from PIL import Image
 
 
 @pytest.fixture(scope="session")
@@ -67,3 +70,76 @@ def digest() -> Callable[[Path], str]:
         return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
     return _digest
+
+
+def _noise_image(size: int) -> Image.Image:
+    rng = random.Random(2024)
+    return Image.frombytes("RGB", (size, size), rng.randbytes(size * size * 3))
+
+
+def _image_pdf(
+    path: Path,
+    image: Image.Image,
+    page_size_pt: int,
+    *,
+    jpeg_quality: int | None = None,
+) -> Path:
+    """Build a one-page PDF whose single XObject is ``image``."""
+    pdf = pikepdf.new()
+    if jpeg_quality is None:
+        data = image.tobytes()
+    else:
+        buffer = io.BytesIO()
+        image.save(buffer, format="JPEG", quality=jpeg_quality)
+        data = buffer.getvalue()
+
+    stream = pdf.make_stream(data)
+    if jpeg_quality is not None:
+        stream.write(data, filter=pikepdf.Name("/DCTDecode"))
+    stream.Type = pikepdf.Name("/XObject")
+    stream.Subtype = pikepdf.Name("/Image")
+    stream.Width, stream.Height = image.size
+    stream.ColorSpace = pikepdf.Name("/DeviceRGB")
+    stream.BitsPerComponent = 8
+
+    page = pdf.add_blank_page(page_size=(page_size_pt, page_size_pt))
+    page.Resources = pikepdf.Dictionary({"/XObject": pikepdf.Dictionary({"/Im0": stream})})
+    page.Contents = pdf.make_stream(
+        f"q {page_size_pt} 0 0 {page_size_pt} 0 0 cm /Im0 Do Q".encode()
+    )
+    pdf.save(path)
+    return path
+
+
+@pytest.fixture(scope="session")
+def image_heavy_pdf(sample_dir: Path) -> Path:
+    # 1200 px over 3 inches = 400 dpi, so every preset should downsample it.
+    return _image_pdf(sample_dir / "image-heavy.pdf", _noise_image(1200), 216)
+
+
+@pytest.fixture(scope="session")
+def already_compressed_pdf(sample_dir: Path) -> Path:
+    # 800 px over 4 inches = 200 dpi, i.e. at the Balanced threshold.
+    return _image_pdf(
+        sample_dir / "already-compressed.pdf", _noise_image(800), 288, jpeg_quality=50
+    )
+
+
+@pytest.fixture(scope="session")
+def tiny_image_pdf(sample_dir: Path) -> Path:
+    # 100x100 px is below the "too small to bother" threshold.
+    return _image_pdf(sample_dir / "tiny-image.pdf", _noise_image(100), 72)
+
+
+@pytest.fixture(scope="session")
+def render_page() -> Callable[..., Image.Image]:
+    def _render(path: Path, page_index: int = 0, scale: float = 0.5) -> Image.Image:
+        import pypdfium2 as pdfium
+
+        document = pdfium.PdfDocument(str(path))
+        try:
+            return document[page_index].render(scale=scale).to_pil()
+        finally:
+            document.close()
+
+    return _render
