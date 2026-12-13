@@ -82,8 +82,8 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           Copy-Item LICENSES dist\LeafKit\LICENSES -Force
-          & "dist\LeafKit\LeafKit.exe" --self-test
-          if ($LASTEXITCODE -ne 0) { throw "LeafKit.exe --self-test failed with code $LASTEXITCODE" }
+          $p = Start-Process -FilePath "dist\LeafKit\LeafKit.exe" -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "LeafKit.exe --self-test failed with code $($p.ExitCode)" }
 
       - name: Build Inno Setup installer
         shell: pwsh

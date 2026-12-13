@@ -17,9 +17,9 @@ pyinstaller packaging\pyinstaller.spec --noconfirm
 Copy-Item LICENSES dist\LeafKit\LICENSES -Force
 
 $env:QT_QPA_PLATFORM = "offscreen"
-& dist\LeafKit\LeafKit.exe --self-test
-if ($LASTEXITCODE -ne 0) {
-    throw "LeafKit.exe --self-test failed with exit code $LASTEXITCODE"
+$p = Start-Process -FilePath "dist\LeafKit\LeafKit.exe" -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
+if ($p.ExitCode -ne 0) {
+    throw "LeafKit.exe --self-test failed with exit code $($p.ExitCode)"
 }
 
 Write-Host "Built: dist\LeafKit\LeafKit.exe"
