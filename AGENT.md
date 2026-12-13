@@ -166,13 +166,13 @@ now show a clear error explaining that they are password-protected.
 
 ### Phase 5 — Merge, Split, and Compress Screens
 
-- [ ] **Merge:** list of input files with add, remove, drag-to-reorder, and per-file page count; output file picker; progress bar
-- [ ] **Split:** mode choice (page ranges, every N pages, one file per page), live validation of the range text, output folder picker
-- [ ] **Compress:** preset selector, before and after size shown, progress bar
-- [ ] Run all three in background workers with progress and a Cancel button
-- [ ] Cancelling cleans up temp files
-- [ ] After success: show result with "Open folder" button
-- [ ] Block double-submit while a job is running
+- [x] **Merge:** list of input files with add, remove, drag-to-reorder, and per-file page count; output file picker; progress bar
+- [x] **Split:** mode choice (page ranges, every N pages, one file per page), live validation of the range text, output folder picker
+- [x] **Compress:** preset selector, before and after size shown, progress bar
+- [x] Run all three in background workers with progress and a Cancel button
+- [x] Cancelling cleans up temp files
+- [x] After success: show result with "Open folder" button
+- [x] Block double-submit while a job is running
 
 **Definition of Done:** each tool works end to end from the UI, can be cancelled, and never leaves partial files.
 

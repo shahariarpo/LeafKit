@@ -42,6 +42,16 @@ def _no_modal_dialogs(monkeypatch: pytest.MonkeyPatch) -> None:
         "getOpenFileName",
         staticmethod(lambda *a, **k: ("", "")),
     )
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileNames",
+        staticmethod(lambda *a, **k: ([], "")),
+    )
+    monkeypatch.setattr(
+        QFileDialog,
+        "getExistingDirectory",
+        staticmethod(lambda *a, **k: ""),
+    )
 
 
 def _make_pdf(path: Path, pages: int) -> Path:

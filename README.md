@@ -3,7 +3,28 @@
 A fast, fully offline desktop app to rotate, split, merge, and compress PDFs.
 No data ever leaves your computer.
 
-> Status: Phase 4 complete (page editing with undo/redo and safe saving).
+> Status: Phase 5 complete (merge, split, and compress tools with background
+> jobs and cancellation).
+
+## Tools
+
+The main window has four tabs: **Edit pages**, **Merge**, **Split**, and
+**Compress**.
+
+- **Merge** combines PDFs in the order shown; add files, drag to reorder,
+  remove them, and see each file's page count before writing one output.
+- **Split** writes page ranges (`1-3, 5, 8-end`), chunks of N pages, or one
+  file per page. Range text is validated as you type, against the real page
+  count.
+- **Compress** applies a `Light`, `Balanced`, or `Strong` preset and reports
+  the before/after size.
+
+Every tool runs in the background with a progress bar and a working **Cancel**
+button, so the window stays responsive. Cancelling a split removes every
+temporary file and writes no partial output; the other tools write atomically
+only once their work is complete. When a job finishes, **Open folder** takes
+you straight to the result, and a running job must finish or be cancelled
+before another can start.
 
 ## Compression
 

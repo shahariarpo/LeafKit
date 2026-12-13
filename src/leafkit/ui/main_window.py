@@ -13,11 +13,15 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QSizePolicy,
     QSlider,
+    QTabWidget,
     QWidget,
 )
 
 from leafkit.core.errors import LeafKitError, OutputExistsError
 from leafkit.core.pagedoc import PagePlan
+from leafkit.ui.compress_panel import CompressPanel
+from leafkit.ui.merge_panel import MergePanel
+from leafkit.ui.split_panel import SplitPanel
 from leafkit.ui.thumbnail_view import (
     DEFAULT_THUMBNAIL_WIDTH,
     MAX_THUMBNAIL_WIDTH,
@@ -68,7 +72,16 @@ class MainWindow(QMainWindow):
         self._undo = QUndoStack(self)
 
         self.view = ThumbnailView(self)
-        self.setCentralWidget(self.view)
+        self.merge_panel = MergePanel(self)
+        self.split_panel = SplitPanel(self)
+        self.compress_panel = CompressPanel(self)
+        self.tools = (self.merge_panel, self.split_panel, self.compress_panel)
+        self.tabs = QTabWidget(self)
+        self.tabs.addTab(self.view, "Edit pages")
+        self.tabs.addTab(self.merge_panel, "Merge")
+        self.tabs.addTab(self.split_panel, "Split")
+        self.tabs.addTab(self.compress_panel, "Compress")
+        self.setCentralWidget(self.tabs)
         self.view.files_dropped.connect(lambda name: self.open_pdf(Path(name)))
         self.view.pages_dropped.connect(self.move_selected_to)
         self.view.selectionModel().selectionChanged.connect(self._update_state)
@@ -77,6 +90,7 @@ class MainWindow(QMainWindow):
         self._build_menus()
         self._build_toolbar()
         self._build_status_bar()
+        self.tabs.currentChanged.connect(self._tab_changed)
         self._update_state()
 
     # -- construction --------------------------------------------------
@@ -381,16 +395,17 @@ class MainWindow(QMainWindow):
         selection = self.view.selected_rows()
         has_selection = has_document and bool(selection)
 
+        on_editor = self.tabs.currentWidget() is self.view
         self.save_action.setEnabled(has_document and self.is_dirty)
         self.save_as_action.setEnabled(has_document)
-        self.rotate_left_action.setEnabled(has_selection)
-        self.rotate_right_action.setEnabled(has_selection)
-        self.delete_action.setEnabled(has_selection)
-        self.select_all_action.setEnabled(has_document)
-        self.zoom_in_action.setEnabled(has_document)
-        self.zoom_out_action.setEnabled(has_document)
-        self.zoom_reset_action.setEnabled(has_document)
-        self.zoom_slider.setEnabled(has_document)
+        self.rotate_left_action.setEnabled(has_selection and on_editor)
+        self.rotate_right_action.setEnabled(has_selection and on_editor)
+        self.delete_action.setEnabled(has_selection and on_editor)
+        self.select_all_action.setEnabled(has_document and on_editor)
+        self.zoom_in_action.setEnabled(has_document and on_editor)
+        self.zoom_out_action.setEnabled(has_document and on_editor)
+        self.zoom_reset_action.setEnabled(has_document and on_editor)
+        self.zoom_slider.setEnabled(has_document and on_editor)
 
         if self._plan is None:
             self.setWindowTitle("LeafKit")
@@ -404,6 +419,16 @@ class MainWindow(QMainWindow):
         if selection:
             counts += f" · {len(selection)} selected"
         self._page_label.setText(counts)
+
+    def _tab_changed(self, index: int) -> None:
+        if self.tabs.widget(index) is self.view:
+            self._page_label.setVisible(True)
+            if self._plan is None:
+                self.statusBar().showMessage("Open a PDF to start")
+        else:
+            self._page_label.setVisible(False)
+            self.statusBar().clearMessage()
+        self._update_state()
 
     def _choose_file(self) -> None:
         filename, _ = QFileDialog.getOpenFileName(
@@ -422,4 +447,6 @@ class MainWindow(QMainWindow):
             event.ignore()
             return
         self.view.shutdown()
+        for panel in self.tools:
+            panel.shutdown()
         event.accept()
