@@ -268,7 +268,7 @@ def open_pdf(path: Path) -> pikepdf.Pdf:
         return pikepdf.open(path)
     except pikepdf.PasswordError as exc:
         raise EncryptedPdfError(
-            f"{path.name} is password-protected. Provide the password to open it."
+            f"{path.name} is password-protected. LeafKit cannot open encrypted PDFs yet."
         ) from exc
     except pikepdf.PdfError as exc:
         raise CorruptPdfError(

@@ -20,9 +20,9 @@ def check_input_file(path: Path) -> Path:
     """Return ``path`` as a :class:`Path`, or raise :class:`InputFileError`."""
     path = Path(path)
     if not path.exists():
-        raise InputFileError(f"Input file not found: {path}")
+        raise InputFileError(f"The file does not exist: {path}")
     if not path.is_file():
-        raise InputFileError(f"Input path is not a file: {path}")
+        raise InputFileError(f"That path is not a file: {path}")
     return path
 
 
@@ -30,7 +30,7 @@ def ensure_distinct(input_path: Path, output_path: Path) -> None:
     """Raise :class:`SameFileError` if output would overwrite an input."""
     if Path(input_path).resolve() == Path(output_path).resolve():
         raise SameFileError(
-            f"Refusing to write over the input file: {output_path}. Choose a different name."
+            f"The output would replace the input file: {output_path}. Choose a different name."
         )
 
 
