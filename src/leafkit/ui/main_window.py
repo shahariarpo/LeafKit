@@ -5,7 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction, QKeySequence, QUndoCommand, QUndoStack
+from PySide6.QtGui import (
+    QAction,
+    QDragEnterEvent,
+    QDropEvent,
+    QKeySequence,
+    QUndoCommand,
+    QUndoStack,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -34,6 +41,7 @@ from leafkit.ui.thumbnail_view import (
     MAX_THUMBNAIL_WIDTH,
     MIN_THUMBNAIL_WIDTH,
     ThumbnailView,
+    dropped_pdf,
 )
 
 ZOOM_STEP = 20
@@ -73,6 +81,7 @@ class MainWindow(QMainWindow):
         self.settings = settings if settings is not None else Settings()
         self.setWindowTitle("LeafKit")
         self.setWindowIcon(app_icon())
+        self.setAcceptDrops(True)
         self.resize(1100, 760)
 
         self._plan: PagePlan | None = None
@@ -225,6 +234,28 @@ class MainWindow(QMainWindow):
         self._page_label = QLabel("No document")
         self.statusBar().addPermanentWidget(self._page_label)
         self.statusBar().showMessage(EMPTY_STATE_TITLE)
+
+    # -- drag and drop -------------------------------------------------
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if dropped_pdf(event) is not None:
+            event.acceptProposedAction()
+            return
+        super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event) -> None:
+        if dropped_pdf(event) is not None:
+            event.acceptProposedAction()
+            return
+        super().dragMoveEvent(event)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        pdf = dropped_pdf(event)
+        if pdf is not None:
+            event.acceptProposedAction()
+            self.open_pdf(pdf)
+            return
+        super().dropEvent(event)
 
     # -- document lifecycle --------------------------------------------
 

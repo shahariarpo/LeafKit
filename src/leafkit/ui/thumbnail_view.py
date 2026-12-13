@@ -40,6 +40,18 @@ EMPTY_STATE_HINT = "or choose File ▸ Open"
 RenderRequest = tuple[int, int, int]  # row, source page, extra rotation
 
 
+def dropped_pdf(event: QDragEnterEvent | QDropEvent) -> Path | None:
+    """The first local PDF in a drag event's URLs, if any."""
+    data = event.mimeData()
+    if not data.hasUrls():
+        return None
+    for url in data.urls():
+        path = Path(url.toLocalFile())
+        if path.is_file() and path.suffix.lower() == ".pdf":
+            return path
+    return None
+
+
 def _placeholder_pixmap(width: int) -> QPixmap:
     height = max(1, round(width * 1.3))
     pixmap = QPixmap(width, height)
@@ -315,6 +327,8 @@ class ThumbnailView(QListView):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setDragEnabled(True)
         self.setAcceptDrops(True)
+        # Drag events are delivered to the viewport, not to the view itself.
+        self.viewport().setAcceptDrops(True)
         self.setDropIndicatorShown(True)
         self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
         self.setDefaultDropAction(Qt.DropAction.MoveAction)
@@ -393,19 +407,19 @@ class ThumbnailView(QListView):
     # -- drag and drop -------------------------------------------------
 
     def dragEnterEvent(self, event: QDragEnterEvent) -> None:
-        if self._dropped_pdf(event) is not None or self._has_page_drag(event):
+        if dropped_pdf(event) is not None or self._has_page_drag(event):
             event.acceptProposedAction()
             return
         event.ignore()
 
     def dragMoveEvent(self, event) -> None:
-        if self._dropped_pdf(event) is not None or self._has_page_drag(event):
+        if dropped_pdf(event) is not None or self._has_page_drag(event):
             event.acceptProposedAction()
             return
         event.ignore()
 
     def dropEvent(self, event: QDropEvent) -> None:
-        pdf = self._dropped_pdf(event)
+        pdf = dropped_pdf(event)
         if pdf is not None:
             event.acceptProposedAction()
             self.files_dropped.emit(str(pdf))
@@ -419,16 +433,6 @@ class ThumbnailView(QListView):
 
     def _has_page_drag(self, event) -> bool:
         return event.mimeData().hasFormat(PAGE_MIME_TYPE)
-
-    def _dropped_pdf(self, event) -> Path | None:
-        data = event.mimeData()
-        if not data.hasUrls():
-            return None
-        for url in data.urls():
-            path = Path(url.toLocalFile())
-            if path.is_file() and path.suffix.lower() == ".pdf":
-                return path
-        return None
 
     def _drop_target(self, position: QPoint) -> int:
         """Insertion index for a drop at ``position``."""
