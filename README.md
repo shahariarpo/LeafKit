@@ -3,7 +3,7 @@
 A fast, fully offline desktop app to rotate, split, merge, and compress PDFs.
 No data ever leaves your computer.
 
-> Status: Phase 2 complete (compression presets added).
+> Status: Phase 3 complete (thumbnail view with lazy background rendering).
 
 ## Compression
 
@@ -16,6 +16,14 @@ original bytes are kept and the result reports "no savings" (0%).
 **Ghostscript is intentionally not bundled.** It is AGPL-licensed, which is
 incompatible with shipping this app, and adds significant packaging complexity.
 It may be offered later as an optional external tool.
+
+## Viewing
+
+`leafkit` opens a PDF (`leafkit file.pdf` or File > Open) and shows a grid of
+page thumbnails. Thumbnails render in the background and only for the pages
+near the viewport, so large documents stay responsive; the zoom slider scales
+the grid. Pages can be selected with click, Ctrl+click, Shift+click, and
+Ctrl+A — the editing actions that use that selection arrive in Phase 4.
 
 ## Dependencies and licenses
 
