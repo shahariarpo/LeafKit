@@ -26,6 +26,11 @@ def main(argv: list[str] | None = None) -> int:
     apply_theme(app, settings.theme)
     watch_system_theme(app, lambda: settings.theme is Theme.SYSTEM)
 
+    if "--self-test" in arguments[1:]:
+        from leafkit.selftest import run_self_test
+
+        return run_self_test(app)
+
     window = MainWindow(settings)
     window.show()
     if len(arguments) > 1:

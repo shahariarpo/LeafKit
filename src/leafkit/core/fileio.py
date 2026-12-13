@@ -79,7 +79,8 @@ def atomic_write(
 
 def fsync_file(path: Path) -> None:
     """Flush one file to disk so a later rename is durable."""
-    with Path(path).open("rb") as handle:
+    # Windows requires a writable descriptor for os.fsync().
+    with Path(path).open("r+b") as handle:
         os.fsync(handle.fileno())
 
 

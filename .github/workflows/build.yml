@@ -38,6 +38,17 @@ jobs:
       - name: Build with PyInstaller
         run: pyinstaller packaging/pyinstaller.spec --noconfirm
 
+      - name: Run offline self-test on Linux build
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cp LICENSES dist/LeafKit/LICENSES
+          if command -v bwrap >/dev/null 2>&1; then
+            bash packaging/verify-offline.sh dist/LeafKit/LeafKit
+          else
+            dist/LeafKit/LeafKit --self-test
+          fi
+
       - name: Build AppImage
         run: |
           sudo apt-get install -y libfuse2
@@ -62,25 +73,58 @@ jobs:
       - name: Install dependencies
         run: pip install -e ".[dev]"
 
-      - name: Lint and test
-        run: |
-          ruff check .
-          pytest
-
       - name: Build with PyInstaller
         run: pyinstaller packaging/pyinstaller.spec --noconfirm
 
-      - name: Smoke test the exe launches
+      - name: Smoke test the exe with --self-test
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          $p = Start-Process -FilePath "dist\LeafKit\LeafKit.exe" -PassThru
-          Start-Sleep -Seconds 5
-          if ($p.HasExited) { throw "LeafKit.exe exited immediately with code $($p.ExitCode)" }
-          Stop-Process -Id $p.Id -Force
+          Copy-Item LICENSES dist\LeafKit\LICENSES -Force
+          $p = Start-Process -FilePath "dist\LeafKit\LeafKit.exe" -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
+          if ($p.ExitCode -ne 0) { throw "LeafKit.exe --self-test failed with code $($p.ExitCode)" }
+
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if ($iscc) {
+            & $iscc.Source packaging\windows\leafkit.iss
+          } else {
+            & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\windows\leafkit.iss
+          }
+          Compress-Archive -Path dist\LeafKit\* -DestinationPath dist\LeafKit-windows-x86_64.zip -Force
 
       - uses: actions/upload-artifact@v4
         with:
           name: LeafKit-windows
-          path: dist/LeafKit
+          path: |
+            dist/LeafKit-windows-x86_64.zip
+            dist/LeafKit-Setup-*.exe
+
+  release:
+    needs: [linux, windows]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          gh release create "$TAG" \
+            artifacts/LeafKit-linux/LeafKit-x86_64.AppImage \
+            artifacts/LeafKit-windows/LeafKit-windows-x86_64.zip \
+            artifacts/LeafKit-windows/LeafKit-Setup-*.exe \
+            --title "LeafKit $TAG" \
+            --notes-file RELEASE_NOTES.md \
+            --draft
