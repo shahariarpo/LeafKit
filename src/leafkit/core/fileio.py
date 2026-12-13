@@ -64,8 +64,7 @@ def atomic_write(
     tmp_path = Path(tmp_name)
     try:
         writer(tmp_path)
-        with tmp_path.open("rb") as handle:
-            os.fsync(handle.fileno())
+        fsync_file(tmp_path)
         # Re-check right before replacing: another process may have created the
         # file while we were writing.
         ensure_output_available(output, overwrite=overwrite)
@@ -74,11 +73,17 @@ def atomic_write(
         tmp_path.unlink(missing_ok=True)
         raise
 
-    _fsync_directory(output.parent)
+    fsync_directory(output.parent)
     return output
 
 
-def _fsync_directory(directory: Path) -> None:
+def fsync_file(path: Path) -> None:
+    """Flush one file to disk so a later rename is durable."""
+    with Path(path).open("rb") as handle:
+        os.fsync(handle.fileno())
+
+
+def fsync_directory(directory: Path) -> None:
     """Best-effort directory fsync so the rename survives a power loss."""
     if not hasattr(os, "O_DIRECTORY"):
         return

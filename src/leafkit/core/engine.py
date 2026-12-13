@@ -7,6 +7,8 @@ or leaves the destination untouched.
 
 from __future__ import annotations
 
+import os
+import tempfile
 from collections.abc import Iterable, Mapping, Sequence
 from contextlib import ExitStack
 from pathlib import Path
@@ -21,7 +23,20 @@ from leafkit.core.errors import (
     PageOutOfBoundsError,
     PageSelectionError,
 )
-from leafkit.core.fileio import atomic_write, check_input_file, ensure_distinct
+from leafkit.core.fileio import (
+    atomic_write,
+    check_input_file,
+    ensure_distinct,
+    ensure_output_available,
+    fsync_directory,
+    fsync_file,
+)
+from leafkit.core.progress import (
+    CancelCheck,
+    ProgressCallback,
+    check_cancelled,
+    report,
+)
 from leafkit.core.ranges import parse_page_ranges
 
 _ALLOWED_ROTATIONS = (90, 180, 270)
@@ -33,7 +48,14 @@ def page_count(path: Path) -> int:
         return len(pdf.pages)
 
 
-def merge(inputs: Sequence[Path], output: Path, *, overwrite: bool = False) -> Path:
+def merge(
+    inputs: Sequence[Path],
+    output: Path,
+    *,
+    overwrite: bool = False,
+    progress: ProgressCallback | None = None,
+    cancelled: CancelCheck | None = None,
+) -> Path:
     """Merge ``inputs`` in order into ``output``."""
     paths = [Path(path) for path in inputs]
     if not paths:
@@ -42,12 +64,17 @@ def merge(inputs: Sequence[Path], output: Path, *, overwrite: bool = False) -> P
     for path in paths:
         check_input_file(path)
         ensure_distinct(path, output)
+    ensure_output_available(output, overwrite=overwrite)
 
     with ExitStack() as stack:
         sources = [stack.enter_context(open_pdf(path)) for path in paths]
         merged = pikepdf.new()
-        for source in sources:
-            merged.pages.extend(source.pages)
+        report(progress, 0, len(sources))
+        for index, source in enumerate(sources, start=1):
+            check_cancelled(cancelled)
+            merged.add_pages_from(source)
+            report(progress, index, len(sources))
+        check_cancelled(cancelled)
         _write_pdf(merged, output, overwrite=overwrite)
     return output
 
@@ -58,11 +85,17 @@ def split(
     ranges: str,
     *,
     overwrite: bool = False,
+    progress: ProgressCallback | None = None,
+    cancelled: CancelCheck | None = None,
 ) -> list[Path]:
     """Split ``input`` into one file per page range.
 
     ``ranges`` uses 1-based inclusive syntax, e.g. ``"1-3, 5, 8-end"``.
     Returns the written paths in the order of the ranges.
+
+    All parts are written to hidden temporary files first and renamed only when
+    every part is complete. Cancelling (or failing) therefore removes the
+    temporary files and leaves no partial output behind.
     """
     source = check_input_file(Path(input))
     output_dir = Path(output_dir)
@@ -75,29 +108,69 @@ def split(
             for page_range in parsed
         ]
         _ensure_unique_targets(targets)
-        if not overwrite:
-            existing = [str(target) for _, target in targets if target.exists()]
-            if existing:
-                raise OutputExistsError("Some split outputs already exist: " + ", ".join(existing))
+        _ensure_targets_available(targets, overwrite)
 
-        results: list[Path] = []
-        for page_range, target in targets:
-            part = pikepdf.new()
-            part.pages.extend(pdf.pages[page_range.start - 1 : page_range.stop])
-            _write_pdf(part, target, overwrite=overwrite)
-            results.append(target)
-    return results
+        staged: list[tuple[Path, Path]] = []
+        placed: list[Path] = []
+        try:
+            total = len(targets)
+            report(progress, 0, total)
+            for index, (page_range, target) in enumerate(targets, start=1):
+                check_cancelled(cancelled)
+                part = pikepdf.new()
+                part.pages.extend(pdf.pages[page_range.start - 1 : page_range.stop])
+                temp = _temporary_sibling(target)
+                staged.append((temp, target))
+                part.save(temp)
+                fsync_file(temp)
+                report(progress, index, total)
+
+            check_cancelled(cancelled)
+            _ensure_targets_available(targets, overwrite)
+            for temp, target in staged:
+                os.replace(temp, target)
+                placed.append(target)
+            staged.clear()
+        except BaseException:
+            for temp, _ in staged:
+                temp.unlink(missing_ok=True)
+            for target in placed:
+                target.unlink(missing_ok=True)
+            raise
+
+        fsync_directory(output_dir)
+    return [target for _, target in targets]
 
 
-def split_every_page(input: Path, output_dir: Path, *, overwrite: bool = False) -> list[Path]:
+def split_every_page(
+    input: Path,
+    output_dir: Path,
+    *,
+    overwrite: bool = False,
+    progress: ProgressCallback | None = None,
+    cancelled: CancelCheck | None = None,
+) -> list[Path]:
     """Split ``input`` into one file per page."""
     count = page_count(input)
     ranges = ", ".join(str(number) for number in range(1, count + 1))
-    return split(input, output_dir, ranges, overwrite=overwrite)
+    return split(
+        input,
+        output_dir,
+        ranges,
+        overwrite=overwrite,
+        progress=progress,
+        cancelled=cancelled,
+    )
 
 
 def split_every_n_pages(
-    input: Path, output_dir: Path, pages_per_file: int, *, overwrite: bool = False
+    input: Path,
+    output_dir: Path,
+    pages_per_file: int,
+    *,
+    overwrite: bool = False,
+    progress: ProgressCallback | None = None,
+    cancelled: CancelCheck | None = None,
 ) -> list[Path]:
     """Split ``input`` into chunks of ``pages_per_file`` pages (last may be shorter)."""
     if pages_per_file < 1:
@@ -107,7 +180,14 @@ def split_every_n_pages(
     for start in range(1, count + 1, pages_per_file):
         stop = min(start + pages_per_file - 1, count)
         chunks.append(str(start) if start == stop else f"{start}-{stop}")
-    return split(input, output_dir, ", ".join(chunks), overwrite=overwrite)
+    return split(
+        input,
+        output_dir,
+        ", ".join(chunks),
+        overwrite=overwrite,
+        progress=progress,
+        cancelled=cancelled,
+    )
 
 
 def rotate(
@@ -213,3 +293,17 @@ def _ensure_unique_targets(targets: Sequence[tuple[object, Path]]) -> None:
         raise PageSelectionError(
             "The page ranges produce duplicate output names; use distinct ranges."
         )
+
+
+def _ensure_targets_available(targets: Sequence[tuple[object, Path]], overwrite: bool) -> None:
+    if overwrite:
+        return
+    existing = [str(target) for _, target in targets if target.exists()]
+    if existing:
+        raise OutputExistsError("Some split outputs already exist: " + ", ".join(existing))
+
+
+def _temporary_sibling(target: Path) -> Path:
+    fd, name = tempfile.mkstemp(prefix=f".{target.name}.", suffix=".tmp", dir=target.parent)
+    os.close(fd)
+    return Path(name)
