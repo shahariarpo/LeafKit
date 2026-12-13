@@ -43,6 +43,7 @@ leafkit/
   src/leafkit/
     core/
       engine.py        # merge, split, rotate, compress
+      ranges.py        # page-range parsing and validation
       render.py        # thumbnail rendering + cache
       errors.py        # typed exceptions
       fileio.py        # safe atomic writes, path checks
@@ -92,16 +93,16 @@ Each phase ends with a **Definition of Done**. Do not start the next phase until
 
 No UI yet. Pure functions with tests.
 
-- [ ] `errors.py` with typed exceptions
-- [ ] `fileio.py` with atomic write helper (temp file, then rename) and output-collision handling
-- [ ] `merge(inputs: list[Path], output: Path)`
-- [ ] `split(input, output_dir, ranges)` supporting page ranges like `1-3, 5, 8-end`, plus "every page" and "every N pages"
-- [ ] `rotate(input, output, page_rotations: dict[int, int])` with 90/180/270 and per-page control
-- [ ] Optional: `delete_pages` and `reorder_pages`, since the UI will need them
-- [ ] Page range parser with validation (reject `0`, reversed ranges, out-of-bounds pages)
-- [ ] Test fixtures: normal PDF, multi-page PDF, password-protected PDF, corrupt PDF, PDF with mixed page sizes
-- [ ] Tests for every function, including failure cases
-- [ ] Verify the original file is byte-identical after every operation
+- [x] `errors.py` with typed exceptions
+- [x] `fileio.py` with atomic write helper (temp file, then rename) and output-collision handling
+- [x] `merge(inputs: list[Path], output: Path)`
+- [x] `split(input, output_dir, ranges)` supporting page ranges like `1-3, 5, 8-end`, plus "every page" and "every N pages"
+- [x] `rotate(input, output, page_rotations: dict[int, int])` with 90/180/270 and per-page control
+- [x] Optional: `delete_pages` and `reorder_pages`, since the UI will need them
+- [x] Page range parser with validation (reject `0`, reversed ranges, out-of-bounds pages)
+- [x] Test fixtures: normal PDF, multi-page PDF, password-protected PDF, corrupt PDF, PDF with mixed page sizes
+- [x] Tests for every function, including failure cases
+- [x] Verify the original file is byte-identical after every operation
 
 **Definition of Done:** all core functions pass tests, including encrypted and corrupt input, and a deliberate failure mid-write leaves no partial output file.
 

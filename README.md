@@ -3,7 +3,7 @@
 A fast, fully offline desktop app to rotate, split, merge, and compress PDFs.
 No data ever leaves your computer.
 
-> Status: Phase 0 (project setup and packaging smoke test).
+> Status: Phase 1 complete (core engine: merge, split, rotate, delete, reorder).
 
 ## Development
 
