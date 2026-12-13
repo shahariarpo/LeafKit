@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import errno
 import os
+import sys
 from pathlib import Path
 
 import pikepdf
@@ -41,7 +42,10 @@ def test_filenames_with_spaces_unicode_and_symbols(tmp_path: Path) -> None:
     assert saved.is_file()
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory permissions")
+@pytest.mark.skipif(
+    sys.platform == "win32" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+    reason="POSIX directory permissions do not apply on Windows or as root",
+)
 def test_read_only_output_folder_is_reported(tmp_path: Path) -> None:
     source = _make_pdf(tmp_path / "source.pdf")
     folder = tmp_path / "read only"
