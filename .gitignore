@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Build artifacts
+build/
+dist/
+*.spec.bak
+packaging/appimage/LeafKit.AppImage
+packaging/appimage/AppDir/
+packaging/windows/Output/
+
+# OS files
+.DS_Store
+*.swp

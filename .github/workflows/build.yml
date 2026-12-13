@@ -1,0 +1,74 @@
+name: build
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    # Ubuntu 22.04 is required for AppImage compatibility (glibc).
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Lint and test
+        run: |
+          ruff check .
+          ruff format --check .
+          pytest
+
+      - name: Build with PyInstaller
+        run: pyinstaller packaging/pyinstaller.spec --noconfirm
+
+      - name: Build AppImage
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfuse2
+          wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O /usr/local/bin/appimagetool
+          chmod +x /usr/local/bin/appimagetool
+          bash packaging/appimage/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LeafKit-linux
+          path: packaging/appimage/LeafKit-x86_64.AppImage
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -e ".[dev]"
+
+      - name: Lint and test
+        run: |
+          ruff check .
+          pytest
+
+      - name: Build with PyInstaller
+        run: pyinstaller packaging/pyinstaller.spec --noconfirm
+
+      - name: Smoke test the exe launches
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist\LeafKit\LeafKit.exe" -PassThru
+          Start-Sleep -Seconds 5
+          if ($p.HasExited) { throw "LeafKit.exe exited immediately with code $($p.ExitCode)" }
+          Stop-Process -Id $p.Id -Force
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LeafKit-windows
+          path: dist/LeafKit

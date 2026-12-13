@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=LeafKit
+Comment=Fast, fully offline PDF toolkit
+Exec=LeafKit
+Icon=leafkit
+Terminal=false
+Categories=Office;Utility;

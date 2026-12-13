@@ -1,0 +1,217 @@
+# LeafKit — Implementation Plan
+
+A phased, checklist-driven plan for building an offline desktop PDF tool in Python. Written so it can be handed to an AI coding agent one phase at a time.
+
+## 1. Project Brief
+
+**Goal:** A fast, fully offline desktop app to rotate, split, merge, and compress PDFs. No data ever leaves the computer.
+
+**Out of scope for now:** PDF to Markdown (later, via Microsoft MarkItDown), OCR, text editing inside PDFs, annotations, form filling, cloud features, Android port.
+
+**Targets:** Windows `.exe` and Linux AppImage.
+
+## 2. Tech Stack
+
+| Concern | Choice | Why |
+| --- | --- | --- |
+| Language | Python 3.11+ | Known language, fastest to build |
+| UI | PySide6 (Qt Widgets) | Native speed, thumbnail grids, drag-and-drop reorder, LGPL license |
+| Merge, split, rotate, compress | pikepdf (wraps qpdf) | Fast, robust on broken files |
+| Rendering thumbnails | pypdfium2 (Google PDFium) | Fastest renderer available to Python |
+| Tests | pytest, pytest-qt | Core logic and UI smoke tests |
+| Packaging | PyInstaller (or Nuitka), Inno Setup, appimagetool | Windows exe and Linux AppImage |
+| Lint and format | ruff | One tool for both |
+
+**Avoid:** PyMuPDF (AGPL license), plain `pypdf` (pure Python, slow on large files), PyQt6 (GPL).
+
+## 3. Architecture Rules for the Agent
+
+1. **Core is UI-free.** All PDF logic lives in `core/` and must not import PySide6. This keeps it testable and reusable later.
+2. **UI never blocks.** Any operation that can take more than \~100 ms runs in a worker thread (`QThread` or `QThreadPool`) and reports progress through signals.
+3. **Never overwrite the original.** Write to a temp file in the destination folder, then atomically rename on success.
+4. **No network code.** Do not add any dependency that makes network requests (analytics, updaters, crash reporters, telemetry).
+5. **Fail clearly.** Core raises typed exceptions (`EncryptedPdfError`, `CorruptPdfError`, `OutputExistsError`); the UI turns them into plain-language messages.
+6. **Lazy everything.** Thumbnails render on demand for visible pages only, with a small cache.
+
+**The UI design is temporary.** The UI design provided for this project is a reference only and is subject to change. Build the UI so screens, layout, and styling can be swapped without touching `core/` or the worker layer: keep all styling in `styles.qss`, keep UI code thin, and do not treat colors, spacing, or widget choices as fixed requirements. Phases 3 to 6 describe the behavior to deliver, not a final look.
+
+### Suggested layout
+
+```
+leafkit/
+  pyproject.toml
+  src/leafkit/
+    core/
+      engine.py        # merge, split, rotate, compress
+      render.py        # thumbnail rendering + cache
+      errors.py        # typed exceptions
+      fileio.py        # safe atomic writes, path checks
+    ui/
+      main_window.py
+      thumbnail_view.py
+      dialogs.py
+      workers.py       # background tasks
+      styles.qss
+    app.py             # entry point
+  tests/
+    core/
+    ui/
+    fixtures/          # small sample PDFs (normal, encrypted, corrupt, big)
+  packaging/
+    pyinstaller.spec
+    appimage/
+    windows/
+```
+
+## 4. Development Phases
+
+Each phase ends with a **Definition of Done**. Do not start the next phase until every box is checked.
+
+---
+
+### Phase 0 — Project Setup and Packaging Smoke Test
+
+**Why first:** packaging problems are cheapest to find before there is code.
+
+- [ ] Create the repo, `.gitignore`, and virtual environment
+- [ ] Write `pyproject.toml` with pinned dependencies (PySide6, pikepdf, pypdfium2, pytest, pytest-qt, ruff)
+- [ ] Create the folder layout above with empty modules
+- [ ] Make a window that opens and shows "Hello"
+- [ ] Configure ruff and a basic pytest run that passes
+- [ ] Build the "Hello" app with PyInstaller on Linux and confirm it runs
+- [ ] Package that build as an AppImage (build on Ubuntu 22.04 or a container, not on a rolling distro, to avoid glibc problems)
+- [ ] Build the same on Windows (VM or GitHub Actions) and confirm the `.exe` runs
+
+**Definition of Done:** the Hello app runs as an AppImage and an exe on a machine without Python installed.
+
+---
+
+### Phase 1 — Core Engine: Merge, Split, Rotate
+
+No UI yet. Pure functions with tests.
+
+- [ ] `errors.py` with typed exceptions
+- [ ] `fileio.py` with atomic write helper (temp file, then rename) and output-collision handling
+- [ ] `merge(inputs: list[Path], output: Path)`
+- [ ] `split(input, output_dir, ranges)` supporting page ranges like `1-3, 5, 8-end`, plus "every page" and "every N pages"
+- [ ] `rotate(input, output, page_rotations: dict[int, int])` with 90/180/270 and per-page control
+- [ ] Optional: `delete_pages` and `reorder_pages`, since the UI will need them
+- [ ] Page range parser with validation (reject `0`, reversed ranges, out-of-bounds pages)
+- [ ] Test fixtures: normal PDF, multi-page PDF, password-protected PDF, corrupt PDF, PDF with mixed page sizes
+- [ ] Tests for every function, including failure cases
+- [ ] Verify the original file is byte-identical after every operation
+
+**Definition of Done:** all core functions pass tests, including encrypted and corrupt input, and a deliberate failure mid-write leaves no partial output file.
+
+---
+
+### Phase 2 — Core Engine: Compression
+
+- [ ] Baseline compression with pikepdf: object streams, stream recompression, remove unreferenced resources
+- [ ] Image downsampling and recompression with presets: **Light** (high quality, small saving), **Balanced**, **Strong** (low DPI, lower JPEG quality)
+- [ ] Skip images that are already small, to avoid making files larger
+- [ ] Guard: if the result is larger than the original, keep the original and report "no savings"
+- [ ] Return a result object with original size, new size, and percent saved
+- [ ] Tests on an image-heavy PDF, a text-only PDF, and an already-compressed PDF
+- [ ] Note in the code and README that Ghostscript is intentionally not bundled (AGPL license and packaging complexity); revisit later as an optional external tool
+
+**Definition of Done:** each preset produces valid PDFs that open in a third-party viewer, and size reduction is measurable on image-heavy files.
+
+---
+
+### Phase 3 — Rendering and the Thumbnail View
+
+- [ ] `render.py`: render a page to a `QImage` at a requested width using pypdfium2
+- [ ] Small LRU cache keyed by (file, page, size, rotation)
+- [ ] `thumbnail_view.py`: a `QListView` in icon mode with a custom model that loads thumbnails lazily for visible items only
+- [ ] Placeholder thumbnail while loading; rendering done in a worker thread
+- [ ] Multi-select (click, Ctrl+click, Shift+click, select all)
+- [ ] Zoom slider for thumbnail size
+- [ ] Test with a 500-page PDF: scrolling stays smooth and memory stays flat
+
+**Definition of Done:** open a large PDF and scroll through every page with no UI freezes.
+
+---
+
+### Phase 4 — Main Window and Page Operations
+
+- [ ] Main window with menu bar, toolbar, thumbnail view, and status bar
+- [ ] File > Open (file dialog plus drag-and-drop a PDF onto the window)
+- [ ] Rotate selected pages left or right (updates thumbnails immediately, applies on save)
+- [ ] Delete selected pages
+- [ ] Drag-and-drop to reorder pages
+- [ ] Undo and redo for rotate, delete, and reorder (use `QUndoStack`)
+- [ ] File > Save As (never silently overwrite; confirm if the target exists)
+- [ ] Unsaved-changes prompt on close
+- [ ] Clear error dialogs for encrypted and corrupt files (with a password prompt for encrypted files, if time allows)
+- [ ] Keyboard shortcuts for the common actions
+
+**Definition of Done:** open a PDF, rotate, delete, and reorder pages, undo mistakes, and save to a new file that is correct in an external viewer.
+
+---
+
+### Phase 5 — Merge, Split, and Compress Screens
+
+- [ ] **Merge:** list of input files with add, remove, drag-to-reorder, and per-file page count; output file picker; progress bar
+- [ ] **Split:** mode choice (page ranges, every N pages, one file per page), live validation of the range text, output folder picker
+- [ ] **Compress:** preset selector, before and after size shown, progress bar
+- [ ] Run all three in background workers with progress and a Cancel button
+- [ ] Cancelling cleans up temp files
+- [ ] After success: show result with "Open folder" button
+- [ ] Block double-submit while a job is running
+
+**Definition of Done:** each tool works end to end from the UI, can be cancelled, and never leaves partial files.
+
+---
+
+### Phase 6 — Polish and Settings
+
+- [ ] Apply a modern theme (QSS stylesheet or a theme library), with light and dark mode
+- [ ] App icon and window title
+- [ ] Settings dialog: default output folder, default compression preset, theme
+- [ ] Settings stored locally (`QSettings`), no network
+- [ ] Recent files list
+- [ ] Consistent empty states ("Drop a PDF here to start")
+- [ ] Review all error messages for plain language
+- [ ] README with screenshots, install instructions, and the privacy statement
+
+**Definition of Done:** the app feels finished on both Linux and Windows.
+
+---
+
+### Phase 7 — Hardening and Release
+
+- [ ] Offline verification: run the packaged app with networking blocked (firewall rule or network namespace) and confirm every feature works
+- [ ] Audit dependencies and confirm none make network calls
+- [ ] Performance check: 500-page PDF open time, merge of 20 files, compress of a 200 MB file; record numbers in the README
+- [ ] Stress test: unusual file names (spaces, unicode), read-only folders, full disk, files deleted while open
+- [ ] Exclude unused Qt modules from the build to reduce size
+- [ ] Final builds: Windows `.exe` (plus Inno Setup installer) and Linux AppImage
+- [ ] Test both builds on clean machines with no Python installed
+- [ ] Check license compliance (PySide6 LGPL, pikepdf MPL, pypdfium2 BSD/Apache) and add a `LICENSES` file
+- [ ] Tag a version and write release notes
+
+**Definition of Done:** two tested, installable builds that work with the network disabled.
+
+## 5. Risks and Decisions
+
+| Risk | Decision |
+| --- | --- |
+| Large PDFs freeze the UI | All heavy work in worker threads; lazy thumbnails |
+| Data loss from bad writes | Atomic temp-file-then-rename; never touch the original |
+| Encrypted or corrupt files | Typed errors and clear messages; tested with fixtures |
+| Compression makes file bigger | Guard and keep original |
+| AppImage fails on older distros | Build on Ubuntu 22.04 |
+| Antivirus flags single-file exe | Use folder build plus installer; code-sign later if distributing |
+| License surprises | Avoid PyMuPDF and PyQt6; keep a `LICENSES` file |
+
+## 6. Notes for the AI Agent
+
+- Work on **one phase at a time**. At the start, restate the phase goal and checklist; at the end, report which boxes are checked and what remains.
+- Write tests alongside code, not after.
+- Keep modules small and typed (type hints everywhere). Run ruff and pytest before declaring a phase complete.
+- Do not add features outside the current phase. If something seems missing, add it to a "Later" list instead.
+- Do not add any dependency without stating why, its license, and confirming it makes no network calls.
+- Ask before making any architectural change to the rules in section 3.
+
+**Reminder:** the UI design is temporary and may be replaced at any time. If the current design and a checklist item disagree about appearance, follow the latest design; the behavior in the checklist still has to work.
