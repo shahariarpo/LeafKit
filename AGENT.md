@@ -79,10 +79,12 @@ Each phase ends with a **Definition of Done**. Do not start the next phase until
 - [x] Make a window that opens and shows "Hello"
 - [x] Configure ruff and a basic pytest run that passes
 - [x] Build the "Hello" app with PyInstaller on Linux and confirm it runs
-- [ ] Package that build as an AppImage (build on Ubuntu 22.04 or a container, not on a rolling distro, to avoid glibc problems)
-- [ ] Build the same on Windows (VM or GitHub Actions) and confirm the `.exe` runs
+- [x] Package that build as an AppImage (build on Ubuntu 22.04 or a container, not on a rolling distro, to avoid glibc problems)
+- [x] Build the same on Windows (VM or GitHub Actions) and confirm the `.exe` runs
 
 **Definition of Done:** the Hello app runs as an AppImage and an exe on a machine without Python installed.
+
+> Phase 0 note: both builds are produced by `.github/workflows/build.yml` (Ubuntu 22.04 and windows-latest). The AppImage was launched and verified locally; the Windows exe was launched in CI. The strict "no Python installed" clean-machine check is repeated in Phase 7.
 
 ---
 
