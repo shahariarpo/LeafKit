@@ -7,6 +7,8 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QKeySequence, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
     QFileDialog,
     QLabel,
     QMainWindow,
@@ -20,10 +22,15 @@ from PySide6.QtWidgets import (
 from leafkit.core.errors import LeafKitError, OutputExistsError
 from leafkit.core.pagedoc import PagePlan
 from leafkit.ui.compress_panel import CompressPanel
+from leafkit.ui.dialogs import SettingsDialog
+from leafkit.ui.icon import app_icon
 from leafkit.ui.merge_panel import MergePanel
+from leafkit.ui.settings import Settings
 from leafkit.ui.split_panel import SplitPanel
+from leafkit.ui.theme import apply_theme
 from leafkit.ui.thumbnail_view import (
     DEFAULT_THUMBNAIL_WIDTH,
+    EMPTY_STATE_TITLE,
     MAX_THUMBNAIL_WIDTH,
     MIN_THUMBNAIL_WIDTH,
     ThumbnailView,
@@ -61,9 +68,11 @@ class _PlanEdit(QUndoCommand):
 class MainWindow(QMainWindow):
     """Top-level window: open a PDF, edit its pages, and save a copy."""
 
-    def __init__(self) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         super().__init__()
+        self.settings = settings if settings is not None else Settings()
         self.setWindowTitle("LeafKit")
+        self.setWindowIcon(app_icon())
         self.resize(1100, 760)
 
         self._plan: PagePlan | None = None
@@ -72,9 +81,9 @@ class MainWindow(QMainWindow):
         self._undo = QUndoStack(self)
 
         self.view = ThumbnailView(self)
-        self.merge_panel = MergePanel(self)
-        self.split_panel = SplitPanel(self)
-        self.compress_panel = CompressPanel(self)
+        self.merge_panel = MergePanel(self.settings, self)
+        self.split_panel = SplitPanel(self.settings, self)
+        self.compress_panel = CompressPanel(self.settings, self)
         self.tools = (self.merge_panel, self.split_panel, self.compress_panel)
         self.tabs = QTabWidget(self)
         self.tabs.addTab(self.view, "Edit pages")
@@ -111,6 +120,11 @@ class MainWindow(QMainWindow):
         self.quit_action = QAction("&Quit", self)
         self.quit_action.setShortcut(QKeySequence.StandardKey.Quit)
         self.quit_action.triggered.connect(self.close)
+
+        self.settings_action = QAction("&Settings…", self)
+        self.settings_action.setShortcut(QKeySequence("Ctrl+,"))
+        self.settings_action.setMenuRole(QAction.MenuRole.PreferencesRole)
+        self.settings_action.triggered.connect(self.open_settings)
 
         self.undo_action = self._undo.createUndoAction(self, "&Undo")
         self.undo_action.setShortcut(QKeySequence.StandardKey.Undo)
@@ -152,6 +166,7 @@ class MainWindow(QMainWindow):
     def _build_menus(self) -> None:
         file_menu = self.menuBar().addMenu("&File")
         file_menu.addAction(self.open_action)
+        self.recent_menu = file_menu.addMenu("Open &Recent")
         file_menu.addSeparator()
         file_menu.addAction(self.save_action)
         file_menu.addAction(self.save_as_action)
@@ -167,6 +182,9 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self.delete_action)
         edit_menu.addSeparator()
         edit_menu.addAction(self.select_all_action)
+        edit_menu.addSeparator()
+        edit_menu.addAction(self.settings_action)
+        self._rebuild_recent_menu()
 
         view_menu = self.menuBar().addMenu("&View")
         view_menu.addAction(self.zoom_in_action)
@@ -206,7 +224,7 @@ class MainWindow(QMainWindow):
     def _build_status_bar(self) -> None:
         self._page_label = QLabel("No document")
         self.statusBar().addPermanentWidget(self._page_label)
-        self.statusBar().showMessage("Open a PDF to start")
+        self.statusBar().showMessage(EMPTY_STATE_TITLE)
 
     # -- document lifecycle --------------------------------------------
 
@@ -225,6 +243,8 @@ class MainWindow(QMainWindow):
         self._last_saved = None
         self._undo.clear()
         self.view.set_plan(plan)
+        self.tabs.setCurrentWidget(self.view)
+        self._remember_recent(path)
         self._update_state()
         self.statusBar().showMessage(f"Opened {path.name}", 4000)
 
@@ -241,9 +261,8 @@ class MainWindow(QMainWindow):
         """Ask for a target and write the edited document there."""
         if self._plan is None:
             return False
-        suggested = self._last_saved or self._plan.source.with_name(
-            f"{self._plan.source.stem} (edited).pdf"
-        )
+        folder = self.settings.default_output_folder or self._plan.source.parent
+        suggested = self._last_saved or folder / f"{self._plan.source.stem} (edited).pdf"
         filename, _ = QFileDialog.getSaveFileName(
             self,
             "Save As",
@@ -424,11 +443,66 @@ class MainWindow(QMainWindow):
         if self.tabs.widget(index) is self.view:
             self._page_label.setVisible(True)
             if self._plan is None:
-                self.statusBar().showMessage("Open a PDF to start")
+                self.statusBar().showMessage(EMPTY_STATE_TITLE)
         else:
             self._page_label.setVisible(False)
             self.statusBar().clearMessage()
         self._update_state()
+
+    # -- recent files and settings -------------------------------------
+
+    def _remember_recent(self, path: Path) -> None:
+        self.settings.add_recent_file(path)
+        self.settings.sync()
+        self._rebuild_recent_menu()
+
+    def _rebuild_recent_menu(self) -> None:
+        menu = self.recent_menu
+        menu.clear()
+        entries = self.settings.recent_files
+        if not entries:
+            empty = menu.addAction("No recent files")
+            empty.setEnabled(False)
+            return
+        for path in entries:
+            action = menu.addAction(path.name.replace("&", "&&"))
+            action.setToolTip(str(path))
+            action.triggered.connect(lambda checked=False, target=path: self.open_recent(target))
+        menu.addSeparator()
+        clear_action = menu.addAction("Clear Recent Files")
+        clear_action.triggered.connect(self._clear_recent_files)
+
+    def open_recent(self, path: Path) -> None:
+        """Open a recent entry, dropping it from the list if it disappeared."""
+        path = Path(path)
+        if not path.is_file():
+            QMessageBox.information(
+                self,
+                "File not found",
+                f"{path.name} is no longer available. It was removed from the recent list.",
+            )
+            self.settings.remove_recent_file(path)
+            self.settings.sync()
+            self._rebuild_recent_menu()
+            return
+        self.open_pdf(path)
+
+    def _clear_recent_files(self) -> None:
+        self.settings.clear_recent_files()
+        self.settings.sync()
+        self._rebuild_recent_menu()
+
+    def open_settings(self) -> None:
+        dialog = SettingsDialog(self.settings, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._apply_theme()
+            self.split_panel.apply_settings()
+            self.compress_panel.apply_settings()
+
+    def _apply_theme(self) -> None:
+        app = QApplication.instance()
+        if app is not None:
+            apply_theme(app, self.settings.theme)
 
     def _choose_file(self) -> None:
         filename, _ = QFileDialog.getOpenFileName(

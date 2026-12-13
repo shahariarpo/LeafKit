@@ -180,14 +180,14 @@ now show a clear error explaining that they are password-protected.
 
 ### Phase 6 — Polish and Settings
 
-- [ ] Apply a modern theme (QSS stylesheet or a theme library), with light and dark mode
-- [ ] App icon and window title
-- [ ] Settings dialog: default output folder, default compression preset, theme
-- [ ] Settings stored locally (`QSettings`), no network
-- [ ] Recent files list
-- [ ] Consistent empty states ("Drop a PDF here to start")
-- [ ] Review all error messages for plain language
-- [ ] README with screenshots, install instructions, and the privacy statement
+- [x] Apply a modern theme (QSS stylesheet or a theme library), with light and dark mode
+- [x] App icon and window title
+- [x] Settings dialog: default output folder, default compression preset, theme
+- [x] Settings stored locally (`QSettings`), no network
+- [x] Recent files list
+- [x] Consistent empty states ("Drop a PDF here to start")
+- [x] Review all error messages for plain language
+- [x] README with screenshots, install instructions, and the privacy statement
 
 **Definition of Done:** the app feels finished on both Linux and Windows.
 

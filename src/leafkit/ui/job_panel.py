@@ -46,6 +46,7 @@ class JobPanel(QWidget):
         self.open_folder_button.setVisible(False)
         self.open_folder_button.clicked.connect(self._open_result_folder)
         self.run_button = QPushButton("Start")
+        self.run_button.setProperty("accent", "true")
         self.run_button.clicked.connect(self._run_clicked)
         self.cancel_button = QPushButton("Cancel")
         self.cancel_button.setEnabled(False)

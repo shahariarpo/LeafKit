@@ -7,7 +7,10 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
+from leafkit.ui.icon import app_icon
 from leafkit.ui.main_window import MainWindow
+from leafkit.ui.settings import Settings
+from leafkit.ui.theme import apply_theme
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -15,9 +18,14 @@ def main(argv: list[str] | None = None) -> int:
     arguments = list(sys.argv if argv is None else argv)
     app = QApplication(arguments)
     app.setApplicationName("LeafKit")
+    app.setApplicationDisplayName("LeafKit")
     app.setOrganizationName("LeafKit")
+    app.setWindowIcon(app_icon())
 
-    window = MainWindow()
+    settings = Settings()
+    apply_theme(app, settings.theme)
+
+    window = MainWindow(settings)
     window.show()
     if len(arguments) > 1:
         window.open_pdf(Path(arguments[1]))

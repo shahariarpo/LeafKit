@@ -19,14 +19,16 @@ from PySide6.QtWidgets import (
 from leafkit.core import engine
 from leafkit.core.errors import LeafKitError, OutputExistsError
 from leafkit.ui.job_panel import JobPanel
-from leafkit.ui.widgets import PDF_FILTER, PathPicker
+from leafkit.ui.settings import Settings
+from leafkit.ui.widgets import PDF_FILTER, PathPicker, preferred_output_folder
 
 
 class MergePanel(JobPanel):
     """List of input PDFs (drag to reorder) plus an output path."""
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, settings: Settings | None = None, parent=None) -> None:
         super().__init__(parent)
+        self._settings = settings if settings is not None else Settings()
         self._layout.addWidget(QLabel("PDFs to merge, in order (drag to reorder):"))
         self.file_list = QListWidget()
         self.file_list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
@@ -81,7 +83,8 @@ class MergePanel(JobPanel):
             self.file_list.addItem(item)
             added += 1
             if not self.output_picker.line_edit.text().strip():
-                self.output_picker.set_path(path.parent / "merged.pdf")
+                folder = preferred_output_folder(self._settings, path)
+                self.output_picker.set_path(folder / "merged.pdf")
         if added:
             self.status_label.setText(f"Added {added} file{'s' if added != 1 else ''}.")
         self._refresh_run_enabled()

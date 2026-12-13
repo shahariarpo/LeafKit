@@ -1,4 +1,4 @@
-"""Small reusable widgets for the tool screens."""
+"""Small reusable widgets and helpers for the tool screens."""
 
 from __future__ import annotations
 
@@ -13,7 +13,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from leafkit.core.compress import CompressionPreset
+from leafkit.ui.settings import Settings
+
 PDF_FILTER = "PDF files (*.pdf);;All files (*)"
+
+PRESET_LABELS = {
+    CompressionPreset.LIGHT.value: "Light — best quality, smaller saving",
+    CompressionPreset.BALANCED.value: "Balanced — recommended",
+    CompressionPreset.STRONG.value: "Strong — smallest file",
+}
 
 
 def format_size(size: int) -> str:
@@ -26,6 +35,12 @@ def format_size(size: int) -> str:
             return f"{value:.1f} {unit}"
         value /= 1024
     return f"{value:.1f} GB"
+
+
+def preferred_output_folder(settings: Settings, source: Path) -> Path:
+    """The configured default output folder, or the input file's folder."""
+    folder = settings.default_output_folder
+    return folder if folder is not None else Path(source).parent
 
 
 class PathPicker(QWidget):
@@ -42,6 +57,7 @@ class PathPicker(QWidget):
         title: str,
         *,
         mode: str = "open",
+        placeholder: str = "",
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -49,6 +65,7 @@ class PathPicker(QWidget):
         self._mode = mode
         self.line_edit = QLineEdit()
         self.line_edit.setClearButtonEnabled(True)
+        self.line_edit.setPlaceholderText(placeholder)
         self.line_edit.textChanged.connect(self.changed)
         self.browse_button = QPushButton("Browse…")
         self.browse_button.clicked.connect(self._browse)

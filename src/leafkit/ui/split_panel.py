@@ -17,7 +17,8 @@ from leafkit.core import engine
 from leafkit.core.errors import LeafKitError, OutputExistsError
 from leafkit.core.ranges import parse_page_ranges
 from leafkit.ui.job_panel import JobPanel
-from leafkit.ui.widgets import PathPicker
+from leafkit.ui.settings import Settings
+from leafkit.ui.widgets import PathPicker, preferred_output_folder
 
 MODE_RANGES = "ranges"
 MODE_EVERY_N = "every_n"
@@ -27,8 +28,9 @@ MODE_EACH = "each"
 class SplitPanel(JobPanel):
     """Choose a PDF, a split mode, and an output folder."""
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, settings: Settings | None = None, parent=None) -> None:
         super().__init__(parent)
+        self._settings = settings if settings is not None else Settings()
         self._page_count: int | None = None
         self._auto_folder: Path | None = None
 
@@ -99,7 +101,7 @@ class SplitPanel(JobPanel):
                 self.validation_label.setText(f"Cannot read this PDF: {exc}")
                 self.run_button.setEnabled(False)
                 return
-            auto = path.parent / f"{path.stem}_parts"
+            auto = preferred_output_folder(self._settings, path) / f"{path.stem}_parts"
             current = self.output_picker.path
             if current is None or current == self._auto_folder:
                 self._auto_folder = auto
@@ -251,3 +253,7 @@ class SplitPanel(JobPanel):
 
     def _refresh_run_enabled(self) -> None:
         self._validate()
+
+    def apply_settings(self) -> None:
+        """Pick up a newly chosen default output folder."""
+        self._input_changed()

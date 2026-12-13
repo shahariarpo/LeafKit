@@ -10,20 +10,16 @@ from leafkit.core import engine
 from leafkit.core.compress import CompressionPreset, CompressionResult, compress
 from leafkit.core.errors import LeafKitError, OutputExistsError
 from leafkit.ui.job_panel import JobPanel
-from leafkit.ui.widgets import PathPicker, format_size
-
-_PRESET_LABELS = {
-    CompressionPreset.LIGHT.value: "Light — best quality, smaller saving",
-    CompressionPreset.BALANCED.value: "Balanced — recommended",
-    CompressionPreset.STRONG.value: "Strong — smallest file",
-}
+from leafkit.ui.settings import Settings
+from leafkit.ui.widgets import PRESET_LABELS, PathPicker, format_size, preferred_output_folder
 
 
 class CompressPanel(JobPanel):
     """Choose an input, a preset, and an output path."""
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, settings: Settings | None = None, parent=None) -> None:
         super().__init__(parent)
+        self._settings = settings if settings is not None else Settings()
         self._page_count: int | None = None
         self._original_size: int | None = None
         self._auto_output: Path | None = None
@@ -39,10 +35,8 @@ class CompressPanel(JobPanel):
         preset_row.addWidget(QLabel("Preset:"))
         self.preset_combo = QComboBox()
         for preset in CompressionPreset:
-            self.preset_combo.addItem(_PRESET_LABELS[preset.value], preset.value)
-        self.preset_combo.setCurrentIndex(
-            self.preset_combo.findData(CompressionPreset.BALANCED.value)
-        )
+            self.preset_combo.addItem(PRESET_LABELS[preset.value], preset.value)
+        self.set_preset(self._settings.default_compression_preset)
         preset_row.addWidget(self.preset_combo)
         preset_row.addStretch(1)
         self._layout.addLayout(preset_row)
@@ -71,6 +65,11 @@ class CompressPanel(JobPanel):
     def preset(self) -> CompressionPreset:
         return CompressionPreset(str(self.preset_combo.currentData()))
 
+    def set_preset(self, preset: CompressionPreset) -> None:
+        index = self.preset_combo.findData(CompressionPreset(preset).value)
+        if index >= 0:
+            self.preset_combo.setCurrentIndex(index)
+
     def _input_changed(self) -> None:
         path = self.input_picker.path
         self._page_count = None
@@ -86,7 +85,7 @@ class CompressPanel(JobPanel):
                 return
             self._original_size = path.stat().st_size
             self.sizes_label.setText(f"Original size: {format_size(self._original_size)}")
-            auto = path.parent / f"{path.stem}_compressed.pdf"
+            auto = preferred_output_folder(self._settings, path) / f"{path.stem}_compressed.pdf"
             current = self.output_picker.path
             if current is None or current == self._auto_output:
                 self._auto_output = auto
@@ -167,3 +166,8 @@ class CompressPanel(JobPanel):
             return
         ready = self._page_count is not None and self.output_picker.path is not None
         self.run_button.setEnabled(ready)
+
+    def apply_settings(self) -> None:
+        """Pick up a newly chosen default output folder and preset."""
+        self.set_preset(self._settings.default_compression_preset)
+        self._input_changed()

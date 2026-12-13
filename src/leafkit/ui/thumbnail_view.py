@@ -20,7 +20,7 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QPainter, QPixmap
+from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QListView
 
 from leafkit.core.errors import LeafKitError
@@ -33,6 +33,9 @@ MAX_THUMBNAIL_WIDTH = 320
 VISIBLE_MARGIN = 8
 
 PAGE_MIME_TYPE = "application/x-leafkit-pages"
+
+EMPTY_STATE_TITLE = "Drop a PDF here to start"
+EMPTY_STATE_HINT = "or choose File ▸ Open"
 
 RenderRequest = tuple[int, int, int]  # row, source page, extra rotation
 
@@ -342,6 +345,11 @@ class ThumbnailView(QListView):
     def thumbnail_width(self) -> int:
         return self._thumbnails.page_width
 
+    @property
+    def empty_state_text(self) -> str:
+        """The hint shown when no document is open."""
+        return EMPTY_STATE_TITLE
+
     def open_pdf(self, path: Path) -> None:
         """Load ``path``; raises :class:`LeafKitError` for unreadable PDFs."""
         self.set_plan(PagePlan.from_pdf(Path(path)))
@@ -493,6 +501,39 @@ class ThumbnailView(QListView):
 
     def _on_thumbnail_ready(self, row: int, generation: int, png: bytes) -> None:
         self._thumbnails.apply_thumbnail(row, generation, png)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self._thumbnails.page_count != 0:
+            return
+        painter = QPainter(self.viewport())
+        try:
+            rect = self.viewport().rect()
+            title_font = painter.font()
+            if title_font.pointSizeF() > 0:
+                title_font.setPointSizeF(title_font.pointSizeF() + 8)
+            title_font.setBold(True)
+            painter.setFont(title_font)
+            painter.setPen(self.palette().color(QPalette.ColorRole.WindowText))
+            painter.drawText(
+                rect.adjusted(0, 0, 0, -28),
+                Qt.AlignmentFlag.AlignCenter,
+                EMPTY_STATE_TITLE,
+            )
+
+            hint_font = painter.font()
+            if hint_font.pointSizeF() > 0:
+                hint_font.setPointSizeF(max(9.0, hint_font.pointSizeF() - 8))
+            hint_font.setBold(False)
+            painter.setFont(hint_font)
+            painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
+            painter.drawText(
+                rect.adjusted(0, 36, 0, 0),
+                Qt.AlignmentFlag.AlignCenter,
+                EMPTY_STATE_HINT,
+            )
+        finally:
+            painter.end()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
