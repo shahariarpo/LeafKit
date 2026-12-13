@@ -156,6 +156,16 @@ def test_system_colors_keep_text_readable() -> None:
     assert contrast_ratio(QColor(tokens["SELECTION_TEXT"]), QColor(tokens["SELECTION"])) >= 4.5
 
 
+def test_system_borders_are_subtle() -> None:
+    tokens = system_colors(_desktop_palette())
+    border = QColor(tokens["BORDER"])
+    window = QColor(tokens["WINDOW"])
+    text = QColor(tokens["TEXT"])
+
+    assert contrast_ratio(border, window) < 2.0
+    assert contrast_ratio(border, window) < contrast_ratio(text, window)
+
+
 def test_system_uses_the_desktop_accent_not_highlight() -> None:
     palette = _desktop_palette()
     tokens = system_colors(palette)

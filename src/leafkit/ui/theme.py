@@ -110,7 +110,7 @@ def system_colors(palette: QPalette) -> dict[str, str]:
         alternate = _blend(base, text, 0.06)
 
     muted = _blend(text, window, 0.45)
-    border = _blend(text, window, 0.20)
+    border = _blend(text, window, 0.80)
 
     accent = _accent_color(palette)
     if contrast_ratio(accent, window) < 1.5:
