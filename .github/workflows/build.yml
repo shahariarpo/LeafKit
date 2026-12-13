@@ -1,7 +1,12 @@
 name: build
 
+# Builds are expensive; don't run them on every push. Trigger only for:
+#   - version tags (the release path), e.g. `git tag v0.1.0 && git push origin v0.1.0`
+#   - manual runs from the Actions tab or `gh workflow run build.yml`
 on:
   push:
+    tags:
+      - "v*"
   workflow_dispatch:
 
 jobs:
