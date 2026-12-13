@@ -73,12 +73,12 @@ Each phase ends with a **Definition of Done**. Do not start the next phase until
 
 **Why first:** packaging problems are cheapest to find before there is code.
 
-- [ ] Create the repo, `.gitignore`, and virtual environment
-- [ ] Write `pyproject.toml` with pinned dependencies (PySide6, pikepdf, pypdfium2, pytest, pytest-qt, ruff)
-- [ ] Create the folder layout above with empty modules
-- [ ] Make a window that opens and shows "Hello"
-- [ ] Configure ruff and a basic pytest run that passes
-- [ ] Build the "Hello" app with PyInstaller on Linux and confirm it runs
+- [x] Create the repo, `.gitignore`, and virtual environment
+- [x] Write `pyproject.toml` with pinned dependencies (PySide6, pikepdf, pypdfium2, pytest, pytest-qt, ruff)
+- [x] Create the folder layout above with empty modules
+- [x] Make a window that opens and shows "Hello"
+- [x] Configure ruff and a basic pytest run that passes
+- [x] Build the "Hello" app with PyInstaller on Linux and confirm it runs
 - [ ] Package that build as an AppImage (build on Ubuntu 22.04 or a container, not on a rolling distro, to avoid glibc problems)
 - [ ] Build the same on Windows (VM or GitHub Actions) and confirm the `.exe` runs
 

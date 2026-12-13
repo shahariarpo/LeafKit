@@ -11,7 +11,7 @@ false positives that single-file executables attract; see AGENT.md section 5).
 
 from pathlib import Path
 
-PROJECT_ROOT = Path(SPECPATH).resolve().parent.parent
+PROJECT_ROOT = Path(SPECPATH).resolve().parent
 SRC = PROJECT_ROOT / "src"
 
 a = Analysis(
