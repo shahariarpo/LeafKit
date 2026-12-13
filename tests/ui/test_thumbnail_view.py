@@ -10,7 +10,12 @@ from PIL import Image
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 
+from leafkit.core.pagedoc import PageEntry, PagePlan
 from leafkit.ui.thumbnail_view import PageThumbnailModel, ThumbnailView
+
+
+def _plan(path: Path, pages: int) -> PagePlan:
+    return PagePlan(path, tuple(PageEntry(page) for page in range(pages)))
 
 
 def _png_bytes(width: int = 40) -> bytes:
@@ -105,7 +110,7 @@ def test_zoom_changes_width_and_invalidates_thumbnails(qtbot, small_pdf: Path) -
 
 def test_model_rejects_stale_thumbnails(qtbot) -> None:
     model = PageThumbnailModel()
-    model.set_document(Path("dummy.pdf"), 3)
+    model.set_plan(_plan(Path("dummy.pdf"), 3))
     stale_generation = model.generation
     model.set_page_width(240)
 
@@ -116,7 +121,7 @@ def test_model_rejects_stale_thumbnails(qtbot) -> None:
 
 def test_model_caches_are_bounded(qtbot) -> None:
     model = PageThumbnailModel(max_cached_pixmaps=5)
-    model.set_document(Path("dummy.pdf"), 20)
+    model.set_plan(_plan(Path("dummy.pdf"), 20))
     png = _png_bytes()
 
     for page in range(20):
@@ -127,7 +132,7 @@ def test_model_caches_are_bounded(qtbot) -> None:
 
 def test_scrolling_all_500_pages_stays_bounded(qtbot, large_pdf: Path) -> None:
     model = PageThumbnailModel(max_cached_pixmaps=60)
-    model.set_document(large_pdf, 500)
+    model.set_plan(_plan(large_pdf, 500))
     png = _png_bytes()
     started = time.perf_counter()
 

@@ -146,16 +146,19 @@ No UI yet. Pure functions with tests.
 
 ### Phase 4 — Main Window and Page Operations
 
-- [ ] Main window with menu bar, toolbar, thumbnail view, and status bar
-- [ ] File > Open (file dialog plus drag-and-drop a PDF onto the window)
-- [ ] Rotate selected pages left or right (updates thumbnails immediately, applies on save)
-- [ ] Delete selected pages
-- [ ] Drag-and-drop to reorder pages
-- [ ] Undo and redo for rotate, delete, and reorder (use `QUndoStack`)
-- [ ] File > Save As (never silently overwrite; confirm if the target exists)
-- [ ] Unsaved-changes prompt on close
-- [ ] Clear error dialogs for encrypted and corrupt files (with a password prompt for encrypted files, if time allows)
-- [ ] Keyboard shortcuts for the common actions
+- [x] Main window with menu bar, toolbar, thumbnail view, and status bar
+- [x] File > Open (file dialog plus drag-and-drop a PDF onto the window)
+- [x] Rotate selected pages left or right (updates thumbnails immediately, applies on save)
+- [x] Delete selected pages
+- [x] Drag-and-drop to reorder pages
+- [x] Undo and redo for rotate, delete, and reorder (use `QUndoStack`)
+- [x] File > Save As (never silently overwrite; confirm if the target exists)
+- [x] Unsaved-changes prompt on close
+- [x] Clear error dialogs for encrypted and corrupt files (with a password prompt for encrypted files, if time allows)
+- [x] Keyboard shortcuts for the common actions
+
+Password prompts for encrypted PDFs were optional and are deferred; those files
+now show a clear error explaining that they are password-protected.
 
 **Definition of Done:** open a PDF, rotate, delete, and reorder pages, undo mistakes, and save to a new file that is correct in an external viewer.
 

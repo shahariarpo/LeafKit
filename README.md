@@ -3,7 +3,7 @@
 A fast, fully offline desktop app to rotate, split, merge, and compress PDFs.
 No data ever leaves your computer.
 
-> Status: Phase 3 complete (thumbnail view with lazy background rendering).
+> Status: Phase 4 complete (page editing with undo/redo and safe saving).
 
 ## Compression
 
@@ -19,11 +19,26 @@ It may be offered later as an optional external tool.
 
 ## Viewing
 
-`leafkit` opens a PDF (`leafkit file.pdf` or File > Open) and shows a grid of
-page thumbnails. Thumbnails render in the background and only for the pages
-near the viewport, so large documents stay responsive; the zoom slider scales
-the grid. Pages can be selected with click, Ctrl+click, Shift+click, and
-Ctrl+A — the editing actions that use that selection arrive in Phase 4.
+`leafkit` opens a PDF (`leafkit file.pdf`, File > Open, or drag-and-drop) and
+shows a grid of page thumbnails. Thumbnails render in the background and only
+for the pages near the viewport, so large documents stay responsive; the zoom
+slider scales the grid. Pages can be selected with click, Ctrl+click,
+Shift+click, and Ctrl+A.
+
+## Editing
+
+Select pages and rotate them left/right or delete them; drag a selection to
+reorder pages. Thumbnails update immediately, and nothing is written to disk
+until you save. Undo/redo covers every edit.
+
+- Ctrl+R / Ctrl+Shift+R — rotate right / left
+- Delete — delete selected pages
+- Ctrl+Z / Ctrl+Shift+Z — undo / redo
+- Ctrl+S / Ctrl+Shift+S — save / save as
+
+Saving always writes a new file: LeafKit never overwrites the source PDF, and
+asks for confirmation before replacing any existing target. Closing with
+unsaved edits prompts to save, discard, or cancel.
 
 ## Dependencies and licenses
 

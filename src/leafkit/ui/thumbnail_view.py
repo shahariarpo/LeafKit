@@ -1,22 +1,18 @@
-"""Lazy thumbnail grid with background rendering.
-
-The model returns a placeholder immediately and only asks the worker for pages
-near the viewport. Rendered PNGs arrive from a dedicated ``QThread`` and are
-decoded to ``QPixmap`` on the GUI thread. Both caches are bounded so scrolling a
-500-page document keeps memory flat.
-"""
+"""Lazy thumbnail grid with background rendering, selection, and drag/drop."""
 
 from __future__ import annotations
 
 import threading
 from collections import OrderedDict, deque
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import (
     QAbstractListModel,
+    QMimeData,
     QModelIndex,
     QObject,
+    QPoint,
     QRect,
     QSize,
     Qt,
@@ -24,17 +20,21 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QPainter, QPixmap
+from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QPainter, QPixmap
 from PySide6.QtWidgets import QAbstractItemView, QListView
 
-from leafkit.core import engine
 from leafkit.core.errors import LeafKitError
+from leafkit.core.pagedoc import PagePlan
 from leafkit.core.render import ThumbnailCache
 
 DEFAULT_THUMBNAIL_WIDTH = 180
 MIN_THUMBNAIL_WIDTH = 80
 MAX_THUMBNAIL_WIDTH = 320
 VISIBLE_MARGIN = 8
+
+PAGE_MIME_TYPE = "application/x-leafkit-pages"
+
+RenderRequest = tuple[int, int, int]  # row, source page, extra rotation
 
 
 def _placeholder_pixmap(width: int) -> QPixmap:
@@ -53,14 +53,13 @@ def _placeholder_pixmap(width: int) -> QPixmap:
 
 
 class PageThumbnailModel(QAbstractListModel):
-    """One row per page; thumbnails appear as they are rendered."""
+    """One row per output page; thumbnails appear as they are rendered."""
 
     PageRole = int(Qt.ItemDataRole.UserRole) + 1
 
     def __init__(self, max_cached_pixmaps: int = 96, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._path: Path | None = None
-        self._page_count = 0
+        self._plan: PagePlan | None = None
         self._page_width = DEFAULT_THUMBNAIL_WIDTH
         self._generation = 0
         self._pixmaps: OrderedDict[int, QPixmap] = OrderedDict()
@@ -72,12 +71,16 @@ class PageThumbnailModel(QAbstractListModel):
     # -- state ---------------------------------------------------------
 
     @property
+    def plan(self) -> PagePlan | None:
+        return self._plan
+
+    @property
     def path(self) -> Path | None:
-        return self._path
+        return self._plan.source if self._plan is not None else None
 
     @property
     def page_count(self) -> int:
-        return self._page_count
+        return len(self._plan.entries) if self._plan is not None else 0
 
     @property
     def page_width(self) -> int:
@@ -96,10 +99,23 @@ class PageThumbnailModel(QAbstractListModel):
     def pending_pages(self) -> frozenset[int]:
         return frozenset(self._pending)
 
-    def set_document(self, path: Path, page_count: int) -> None:
+    def rotation(self, row: int) -> int:
+        if self._plan is None:
+            return 0
+        return self._plan.entries[row].rotation
+
+    def set_plan(self, plan: PagePlan) -> None:
         self.beginResetModel()
-        self._path = Path(path)
-        self._page_count = max(0, page_count)
+        self._plan = plan
+        self._generation += 1
+        self._pixmaps.clear()
+        self._pending.clear()
+        self._visible.clear()
+        self.endResetModel()
+
+    def clear(self) -> None:
+        self.beginResetModel()
+        self._plan = None
         self._generation += 1
         self._pixmaps.clear()
         self._pending.clear()
@@ -120,33 +136,37 @@ class PageThumbnailModel(QAbstractListModel):
 
     # -- requests ------------------------------------------------------
 
-    def pages_to_request(self, pages: Iterable[int]) -> list[int]:
-        """Record the visible pages and return those that still need rendering."""
-        visible = [page for page in pages if 0 <= page < self._page_count]
+    def pages_to_request(self, rows: Iterable[int]) -> list[RenderRequest]:
+        """Record the visible rows and return those that still need rendering."""
+        if self._plan is None:
+            return []
+        visible = [row for row in rows if 0 <= row < self.page_count]
         self._visible = set(visible)
         requests = [
-            page for page in visible if page not in self._pixmaps and page not in self._pending
+            (row, self._plan.entries[row].page, self._plan.entries[row].rotation)
+            for row in visible
+            if row not in self._pixmaps and row not in self._pending
         ]
-        self._pending.update(requests)
+        self._pending.update(row for row, _, _ in requests)
         return requests
 
-    def apply_thumbnail(self, page: int, generation: int, png: bytes) -> None:
-        if generation != self._generation or not (0 <= page < self._page_count):
+    def apply_thumbnail(self, row: int, generation: int, png: bytes) -> None:
+        if generation != self._generation or not (0 <= row < self.page_count):
             return
-        self._pending.discard(page)
+        self._pending.discard(row)
         pixmap = QPixmap()
         if not pixmap.loadFromData(png, "PNG"):
             return
-        self._pixmaps[page] = pixmap
-        self._pixmaps.move_to_end(page)
-        self._evict(keep=page)
-        index = self.index(page)
+        self._pixmaps[row] = pixmap
+        self._pixmaps.move_to_end(row)
+        self._evict(keep=row)
+        index = self.index(row)
         self.dataChanged.emit(index, index, [Qt.ItemDataRole.DecorationRole])
 
     def _evict(self, keep: int) -> None:
         while len(self._pixmaps) > self._max_cached:
             victim = next(
-                (page for page in self._pixmaps if page not in self._visible and page != keep),
+                (row for row in self._pixmaps if row not in self._visible and row != keep),
                 None,
             )
             if victim is None:
@@ -155,46 +175,65 @@ class PageThumbnailModel(QAbstractListModel):
             index = self.index(victim)
             self.dataChanged.emit(index, index, [Qt.ItemDataRole.DecorationRole])
 
-    # -- QAbstractListModel -------------------------------------------
+    # -- drag and drop -------------------------------------------------
+
+    def mimeTypes(self) -> list[str]:
+        return [PAGE_MIME_TYPE]
+
+    def supportedDragActions(self) -> Qt.DropAction:
+        return Qt.DropAction.MoveAction
+
+    def supportedDropActions(self) -> Qt.DropAction:
+        return Qt.DropAction.MoveAction
+
+    def mimeData(self, indexes: Sequence[QModelIndex]) -> QMimeData:
+        mime = QMimeData()
+        rows = sorted({index.row() for index in indexes if index.isValid()})
+        mime.setData(PAGE_MIME_TYPE, ",".join(str(row) for row in rows).encode())
+        return mime
+
+    # -- QAbstractListModel --------------------------------------------
 
     def rowCount(self, parent: QModelIndex | None = None) -> int:
         if parent is not None and parent.isValid():
             return 0
-        return self._page_count
+        return self.page_count
 
     def data(self, index: QModelIndex, role: int = 0) -> object | None:
-        if not index.isValid() or not (0 <= index.row() < self._page_count):
+        if not index.isValid() or not (0 <= index.row() < self.page_count):
             return None
-        page = index.row()
+        row = index.row()
         if role == Qt.ItemDataRole.DecorationRole:
-            pixmap = self._pixmaps.get(page)
+            pixmap = self._pixmaps.get(row)
             if pixmap is not None:
-                self._pixmaps.move_to_end(page)
+                self._pixmaps.move_to_end(row)
                 return pixmap
             return self._placeholder
         if role == Qt.ItemDataRole.ToolTipRole:
-            return f"Page {page + 1}"
+            return f"Page {row + 1}"
         if role == self.PageRole:
-            return page
+            return row
         return None
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         if not index.isValid():
             return Qt.ItemFlag.NoItemFlags
-        return Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+        return (
+            Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsDragEnabled
+        )
 
 
 class ThumbnailLoader(QThread):
     """Renders requested pages on one background thread (PDFium documents are
     not shared across threads, so a single render thread owns each document)."""
 
-    thumbnailReady = Signal(int, int, bytes)  # page, generation, png
+    thumbnailReady = Signal(int, int, bytes)  # row, generation, png
 
     def __init__(self, cache: ThumbnailCache, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._cache = cache
         self._condition = threading.Condition()
-        self._queue: deque[int] = deque()
+        self._queue: deque[RenderRequest] = deque()
         self._path: Path | None = None
         self._width = DEFAULT_THUMBNAIL_WIDTH
         self._generation = 0
@@ -213,21 +252,22 @@ class ThumbnailLoader(QThread):
             self._queue.clear()
             self._condition.notify_all()
 
-    def request(self, pages: Iterable[int]) -> None:
-        """Queue ``pages``; results for a superseded source are discarded by
-        the model's generation check, so no generation match is needed here."""
+    def request(self, items: Iterable[RenderRequest]) -> None:
+        """Queue render requests; results from a superseded plan are discarded
+        by the model's generation check."""
         with self._condition:
             if self._stopping:
                 return
-            self._queue.extend(pages)
+            self._queue.extend(items)
             self._condition.notify_all()
 
     def stop(self) -> None:
         with self._condition:
             self._stopping = True
             self._condition.notify_all()
-        if self.isRunning():
-            self.wait(5000)
+        # Always wait: a thread that was started microseconds ago may not report
+        # isRunning() yet, and destroying a live QThread aborts the process.
+        self.wait(5000)
 
     def run(self) -> None:
         while True:
@@ -236,21 +276,25 @@ class ThumbnailLoader(QThread):
                     self._condition.wait()
                 if self._stopping:
                     return
-                page = self._queue.popleft()
+                row, page, rotation = self._queue.popleft()
                 path = self._path
                 width = self._width
                 generation = self._generation
             if path is None:
                 continue
             try:
-                data = self._cache.get_or_render(path, page, width)
+                data = self._cache.get_or_render(path, page, width, rotation=rotation)
             except LeafKitError:
                 continue
-            self.thumbnailReady.emit(page, generation, data)
+            self.thumbnailReady.emit(row, generation, data)
 
 
 class ThumbnailView(QListView):
-    """Icon-grid of page thumbnails with lazy loading and multi-select."""
+    """Icon-grid of page thumbnails with lazy loading, multi-select, and
+    internal drag-to-reorder plus external PDF drops."""
+
+    files_dropped = Signal(str)
+    pages_dropped = Signal(int)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -266,6 +310,11 @@ class ThumbnailView(QListView):
         self.setSpacing(8)
         self.setWordWrap(False)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDropIndicatorShown(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
         self._apply_grid()
 
         self._loader.thumbnailReady.connect(self._on_thumbnail_ready)
@@ -282,6 +331,10 @@ class ThumbnailView(QListView):
     # -- public API ----------------------------------------------------
 
     @property
+    def plan(self) -> PagePlan | None:
+        return self._thumbnails.plan
+
+    @property
     def page_count(self) -> int:
         return self._thumbnails.page_count
 
@@ -291,13 +344,29 @@ class ThumbnailView(QListView):
 
     def open_pdf(self, path: Path) -> None:
         """Load ``path``; raises :class:`LeafKitError` for unreadable PDFs."""
-        total = engine.page_count(path)
-        # Point the loader at the new file first: set_document() emits
-        # modelReset, which asks for thumbnails immediately.
-        self._loader.set_source(path, self._thumbnails.page_width)
-        self._thumbnails.set_document(path, total)
+        self.set_plan(PagePlan.from_pdf(Path(path)))
+
+    def set_plan(self, plan: PagePlan) -> None:
+        """Show ``plan``; rows are positions in the plan, not source pages."""
+        # Point the loader at the source first: set_plan() emits modelReset,
+        # which asks for thumbnails immediately.
+        self._loader.set_source(plan.source, self._thumbnails.page_width)
+        self._thumbnails.set_plan(plan)
         self.scrollToTop()
         self._request_visible()
+
+    def select_rows(self, rows: Iterable[int]) -> None:
+        selection = self.selectionModel()
+        selection.clearSelection()
+        for row in rows:
+            if 0 <= row < self.page_count:
+                selection.select(
+                    self._thumbnails.index(row),
+                    selection.SelectionFlag.Select | selection.SelectionFlag.Rows,
+                )
+
+    def selected_rows(self) -> list[int]:
+        return sorted(index.row() for index in self.selectionModel().selectedIndexes())
 
     def set_thumbnail_width(self, width: int) -> None:
         width = max(MIN_THUMBNAIL_WIDTH, min(MAX_THUMBNAIL_WIDTH, int(width)))
@@ -312,6 +381,56 @@ class ThumbnailView(QListView):
 
     def shutdown(self) -> None:
         self._loader.stop()
+
+    # -- drag and drop -------------------------------------------------
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if self._dropped_pdf(event) is not None or self._has_page_drag(event):
+            event.acceptProposedAction()
+            return
+        event.ignore()
+
+    def dragMoveEvent(self, event) -> None:
+        if self._dropped_pdf(event) is not None or self._has_page_drag(event):
+            event.acceptProposedAction()
+            return
+        event.ignore()
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        pdf = self._dropped_pdf(event)
+        if pdf is not None:
+            event.acceptProposedAction()
+            self.files_dropped.emit(str(pdf))
+            return
+        if self._has_page_drag(event):
+            self.pages_dropped.emit(self._drop_target(event.position().toPoint()))
+            event.setDropAction(Qt.DropAction.MoveAction)
+            event.accept()
+            return
+        event.ignore()
+
+    def _has_page_drag(self, event) -> bool:
+        return event.mimeData().hasFormat(PAGE_MIME_TYPE)
+
+    def _dropped_pdf(self, event) -> Path | None:
+        data = event.mimeData()
+        if not data.hasUrls():
+            return None
+        for url in data.urls():
+            path = Path(url.toLocalFile())
+            if path.is_file() and path.suffix.lower() == ".pdf":
+                return path
+        return None
+
+    def _drop_target(self, position: QPoint) -> int:
+        """Insertion index for a drop at ``position``."""
+        index = self.indexAt(position)
+        if not index.isValid():
+            return self.page_count
+        rect = self.visualRect(index)
+        if position.x() > rect.center().x():
+            return index.row() + 1
+        return index.row()
 
     # -- internals -----------------------------------------------------
 
@@ -366,14 +485,14 @@ class ThumbnailView(QListView):
         return self.visualRect(self._thumbnails.index(row))
 
     def _request_visible(self, *_args: object) -> None:
-        if self._thumbnails.path is None or self._thumbnails.page_count == 0:
+        if self._thumbnails.plan is None or self._thumbnails.page_count == 0:
             return
-        pages = self._thumbnails.pages_to_request(self._visible_pages())
-        if pages:
-            self._loader.request(pages)
+        requests = self._thumbnails.pages_to_request(self._visible_pages())
+        if requests:
+            self._loader.request(requests)
 
-    def _on_thumbnail_ready(self, page: int, generation: int, png: bytes) -> None:
-        self._thumbnails.apply_thumbnail(page, generation, png)
+    def _on_thumbnail_ready(self, row: int, generation: int, png: bytes) -> None:
+        self._thumbnails.apply_thumbnail(row, generation, png)
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)

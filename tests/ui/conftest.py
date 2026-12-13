@@ -6,6 +6,42 @@ from pathlib import Path
 
 import pikepdf
 import pytest
+from PySide6.QtWidgets import QFileDialog, QMessageBox
+
+
+@pytest.fixture(autouse=True)
+def _no_modal_dialogs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep Qt dialogs from blocking: tests that care re-patch these."""
+    monkeypatch.setattr(
+        QMessageBox,
+        "warning",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.Discard),
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "question",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.No),
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "critical",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok),
+    )
+    monkeypatch.setattr(
+        QMessageBox,
+        "information",
+        staticmethod(lambda *a, **k: QMessageBox.StandardButton.Ok),
+    )
+    monkeypatch.setattr(
+        QFileDialog,
+        "getSaveFileName",
+        staticmethod(lambda *a, **k: ("", "")),
+    )
+    monkeypatch.setattr(
+        QFileDialog,
+        "getOpenFileName",
+        staticmethod(lambda *a, **k: ("", "")),
+    )
 
 
 def _make_pdf(path: Path, pages: int) -> Path:
@@ -24,3 +60,14 @@ def small_pdf(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(scope="session")
 def large_pdf(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return _make_pdf(tmp_path_factory.mktemp("ui-pdfs") / "large.pdf", 500)
+
+
+@pytest.fixture(scope="session")
+def varied_pdf(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Three pages with distinct widths so order is observable in the output."""
+    path = tmp_path_factory.mktemp("ui-pdfs") / "varied.pdf"
+    pdf = pikepdf.new()
+    for width in (612, 792, 400):
+        pdf.add_blank_page(page_size=(width, 500))
+    pdf.save(path)
+    return path
