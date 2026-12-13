@@ -9,8 +9,8 @@ from PySide6.QtWidgets import QApplication
 
 from leafkit.ui.icon import app_icon
 from leafkit.ui.main_window import MainWindow
-from leafkit.ui.settings import Settings
-from leafkit.ui.theme import apply_theme
+from leafkit.ui.settings import Settings, Theme
+from leafkit.ui.theme import apply_theme, watch_system_theme
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
 
     settings = Settings()
     apply_theme(app, settings.theme)
+    watch_system_theme(app, lambda: settings.theme is Theme.SYSTEM)
 
     window = MainWindow(settings)
     window.show()

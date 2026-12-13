@@ -111,7 +111,9 @@ before another can start.
 
 Open **Edit > Settings** (`Ctrl+,`) to choose:
 
-- **Theme:** follow the system, light, or dark.
+- **Theme:** follow the system, light, or dark. Following the system uses your
+  desktop's own window, accent, and selection colors (and switches live when the
+  desktop theme changes); light and dark are LeafKit's curated palettes.
 - **Default output folder:** where save dialogs and tool outputs start. Leave
   it empty to use the input file's folder.
 - **Default compression preset:** selected automatically in the Compress tab.

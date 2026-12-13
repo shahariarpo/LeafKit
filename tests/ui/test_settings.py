@@ -1,16 +1,24 @@
-"""Tests for local settings and the light/dark theme."""
+"""Tests for local settings and the light/dark/system themes."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from PySide6.QtCore import QSettings
-from PySide6.QtGui import QPalette
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 from leafkit.core.compress import CompressionPreset
 from leafkit.ui.settings import MAX_RECENT_FILES, Settings, Theme
-from leafkit.ui.theme import apply_theme, resolve_theme, stylesheet
+from leafkit.ui.theme import (
+    apply_theme,
+    capture_native_palette,
+    contrast_ratio,
+    resolve_theme,
+    stylesheet,
+    system_colors,
+    watch_system_theme,
+)
 
 # -- settings ---------------------------------------------------------------
 
@@ -106,5 +114,106 @@ def test_apply_theme_sets_palette_and_stylesheet(qtbot) -> None:
         assert app.styleSheet() == stylesheet(Theme.DARK)
         assert app.palette().color(QPalette.ColorRole.Window).name() == "#14181d"
     finally:
+        app.setStyleSheet(old_style)
+        app.setPalette(old_palette)
+
+
+# -- system theme -----------------------------------------------------------
+
+
+def _desktop_palette() -> QPalette:
+    """A dark Catppuccin-like desktop palette, including a distinct accent."""
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Window, QColor("#181825"))
+    palette.setColor(QPalette.ColorRole.WindowText, QColor("#cdd6f4"))
+    palette.setColor(QPalette.ColorRole.Text, QColor("#cdd6f4"))
+    palette.setColor(QPalette.ColorRole.Base, QColor("#1e1e2e"))
+    palette.setColor(QPalette.ColorRole.AlternateBase, QColor("#11111b"))
+    palette.setColor(QPalette.ColorRole.Highlight, QColor("#f5e0dc"))
+    if hasattr(QPalette.ColorRole, "Accent"):
+        palette.setColor(QPalette.ColorRole.Accent, QColor("#308cc6"))
+    return palette
+
+
+def test_system_colors_follow_the_desktop_palette() -> None:
+    tokens = system_colors(_desktop_palette())
+
+    assert tokens["WINDOW"] == "#181825"
+    assert tokens["BASE"] == "#1e1e2e"
+    assert tokens["TEXT"] == "#cdd6f4"
+    assert tokens["ALT"] == "#11111b"
+    assert tokens["ACCENT"] == "#308cc6"
+
+
+def test_system_colors_keep_text_readable() -> None:
+    tokens = system_colors(_desktop_palette())
+
+    text = QColor(tokens["TEXT"])
+    for background in ("WINDOW", "BASE"):
+        assert contrast_ratio(text, QColor(tokens[background])) >= 4.5
+    assert contrast_ratio(QColor(tokens["MUTED"]), QColor(tokens["WINDOW"])) >= 3.0
+    assert contrast_ratio(QColor(tokens["ON_ACCENT"]), QColor(tokens["ACCENT"])) >= 4.5
+    assert contrast_ratio(QColor(tokens["SELECTION_TEXT"]), QColor(tokens["SELECTION"])) >= 4.5
+
+
+def test_system_uses_the_desktop_accent_not_highlight() -> None:
+    palette = _desktop_palette()
+    tokens = system_colors(palette)
+
+    assert tokens["ACCENT"] != palette.color(QPalette.ColorRole.Highlight).name()
+
+
+def test_system_stylesheet_uses_the_desktop_palette(qtbot) -> None:
+    app = QApplication.instance()
+    old_style = app.styleSheet()
+    old_palette = app.palette()
+    try:
+        capture_native_palette(_desktop_palette())
+        apply_theme(app, Theme.SYSTEM)
+
+        css = app.styleSheet()
+        assert "#181825" in css
+        assert "#308cc6" in css
+        assert "%WINDOW%" not in css
+        assert app.palette().color(QPalette.ColorRole.Window).name() == "#181825"
+    finally:
+        app.setStyleSheet(old_style)
+        app.setPalette(old_palette)
+
+
+def test_switching_back_to_system_restores_desktop_colors(qtbot) -> None:
+    app = QApplication.instance()
+    old_style = app.styleSheet()
+    old_palette = app.palette()
+    try:
+        capture_native_palette(_desktop_palette())
+        apply_theme(app, Theme.DARK)
+        assert app.palette().color(QPalette.ColorRole.Window).name() == "#14181d"
+
+        apply_theme(app, Theme.SYSTEM)
+        assert app.palette().color(QPalette.ColorRole.Window).name() == "#181825"
+    finally:
+        app.setStyleSheet(old_style)
+        app.setPalette(old_palette)
+
+
+def test_watcher_reapplies_theme_when_the_desktop_palette_changes(qtbot) -> None:
+    app = QApplication.instance()
+    old_style = app.styleSheet()
+    old_palette = app.palette()
+    watcher = None
+    try:
+        apply_theme(app, Theme.SYSTEM)
+        watcher = watch_system_theme(app, lambda: True)
+
+        changed = QPalette(app.palette())
+        changed.setColor(QPalette.ColorRole.Window, QColor("#101418"))
+        changed.setColor(QPalette.ColorRole.Base, QColor("#161b21"))
+        app.setPalette(changed)
+
+        assert "#101418" in app.styleSheet()
+    finally:
+        if watcher is not None:
+            watcher.stop()
         app.setStyleSheet(old_style)
         app.setPalette(old_palette)

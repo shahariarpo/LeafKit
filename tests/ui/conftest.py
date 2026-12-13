@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pikepdf
@@ -9,6 +10,7 @@ import pytest
 from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
+from leafkit.ui import theme
 from leafkit.ui.settings import Settings
 
 
@@ -28,6 +30,14 @@ def _clean_qsettings(_isolated_qsettings: None) -> None:
     backend = QSettings("LeafKit", "LeafKit")
     backend.clear()
     backend.sync()
+
+
+@pytest.fixture(autouse=True)
+def _reset_theme_state() -> Iterator[None]:
+    """Isolate cached desktop palettes between tests."""
+    theme.reset_theme_state()
+    yield
+    theme.reset_theme_state()
 
 
 @pytest.fixture
