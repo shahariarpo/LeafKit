@@ -57,3 +57,15 @@ class OutputExistsError(OutputError):
 
 class SameFileError(OutputError):
     """The output path refers to the same file as an input path."""
+
+
+class ImageInputError(LeafKitError):
+    """The image batch cannot be started or no image could be converted."""
+
+
+class CorruptImageError(ImageInputError):
+    """An input is not a readable image."""
+
+
+class ImageOptionError(ImageInputError):
+    """An image conversion option is invalid."""

@@ -13,13 +13,14 @@ def test_main_window_has_thumbnail_view(qtbot) -> None:
     window.show()
 
     assert window.windowTitle() == "LeafKit"
-    assert window.tabs.count() == 4
+    assert window.tabs.count() == 5
     assert window.tabs.widget(0) is window.view
-    assert [window.tabs.tabText(i) for i in range(4)] == [
+    assert [window.tabs.tabText(i) for i in range(5)] == [
         "Edit pages",
         "Merge",
         "Split",
         "Compress",
+        "Images to PDF",
     ]
     window.close()
 

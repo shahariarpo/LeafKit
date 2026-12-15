@@ -58,8 +58,9 @@ DROPPED_PLATFORM_PLUGINS = {
 }
 
 # LeafKit renders PDFs with pypdfium2 and draws its own UI; it never decodes
-# GIF/TIFF/WebP/JPEG files or PDFs through Qt. SVG icons and Windows .ico
-# files are the only image plugins that stay.
+# GIF/TIFF/WebP/JPEG files or PDFs through Qt. Image previews are decoded with
+# Pillow and passed to QPixmap as PNG bytes, so the PNG plugin is enough. SVG
+# icons and Windows .ico files are the only other image plugins that stay.
 DROPPED_IMAGE_PLUGINS = {
     "qgif",
     "qicns",

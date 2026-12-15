@@ -72,5 +72,5 @@ def test_runtime_dependencies_are_pinned_and_offline() -> None:
         re.split(r"[=<>!~ ]", dependency, maxsplit=1)[0].lower() for dependency in dependencies
     }
 
-    assert names == {"pyside6", "pikepdf", "pypdfium2", "pillow"}
+    assert names == {"pyside6", "pikepdf", "pypdfium2", "pillow", "img2pdf"}
     assert all("==" in dependency for dependency in dependencies), dependencies
