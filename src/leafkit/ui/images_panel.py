@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 from PySide6.QtCore import QSize, Qt, QThread, Signal
-from PySide6.QtGui import QIcon, QPixmap
+from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -97,6 +97,41 @@ class _PreviewLoader(QThread):
             self.preview.emit(str(path), png)
 
 
+class _ImageList(QListWidget):
+    """Image list that reports drag reordering and accepts dropped files.
+
+    ``QListWidget``'s ``InternalMove`` does not consistently emit the model's
+    ``rowsMoved`` signal, so mark the order as manual from the drop itself.
+    """
+
+    order_changed = Signal()
+    files_dropped = Signal(list)
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        if event.mimeData().hasUrls():
+            paths = [
+                Path(url.toLocalFile()) for url in event.mimeData().urls() if url.isLocalFile()
+            ]
+            event.acceptProposedAction()
+            if paths:
+                self.files_dropped.emit(paths)
+            return
+        super().dropEvent(event)
+        self.order_changed.emit()
+
+
 class ImagesPanel(JobPanel):
     """List of images plus page/output options and one cancellable job."""
 
@@ -109,12 +144,14 @@ class ImagesPanel(JobPanel):
         self._placeholder.fill(Qt.GlobalColor.lightGray)
 
         self._layout.addWidget(QLabel("Images to convert, in page order (drag to reorder):"))
-        self.file_list = QListWidget()
+        self.file_list = _ImageList()
         self.file_list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.file_list.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.file_list.setIconSize(_ICON_SIZE)
-        self.file_list.setMinimumHeight(180)
+        self.file_list.setMinimumHeight(_ICON_SIZE.height() + 60)
+        self.file_list.order_changed.connect(self._on_rows_moved)
+        self.file_list.files_dropped.connect(self._add_dropped)
         self.file_list.model().rowsMoved.connect(lambda *args: self._on_rows_moved())
         self._layout.addWidget(self.file_list, 1)
 
@@ -231,6 +268,17 @@ class ImagesPanel(JobPanel):
             if path.is_file() and path.suffix.lower() in SUPPORTED_SUFFIXES
         ]
         return self.add_files(paths)
+
+    def _add_dropped(self, paths: list[Path]) -> None:
+        """Handle image files or folders dropped from the file manager."""
+        files: list[Path] = []
+        for path in paths:
+            if path.is_dir():
+                self.add_folder(path)
+            elif path.is_file():
+                files.append(path)
+        if files:
+            self.add_files(files)
 
     def ordered_paths(self) -> list[Path]:
         return [

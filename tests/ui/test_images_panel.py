@@ -9,7 +9,8 @@ from pathlib import Path
 import pikepdf
 import pytest
 from PIL import Image
-from PySide6.QtCore import QModelIndex, QSize
+from PySide6.QtCore import QMimeData, QModelIndex, QPoint, QSize, Qt, QUrl
+from PySide6.QtGui import QDropEvent
 from PySide6.QtWidgets import QMessageBox
 
 from leafkit.core.errors import OperationCancelled
@@ -88,6 +89,55 @@ def test_manual_order_is_kept_when_more_files_are_added(qtbot, tmp_path: Path) -
     panel.add_files([first])
 
     assert panel.ordered_paths() == [second, first, third, first]
+    panel.shutdown()
+
+
+def test_drop_marks_the_order_as_manual(qtbot, tmp_path: Path) -> None:
+    first = _image(tmp_path / "a.jpg")
+    second = _image(tmp_path / "b.png")
+    panel = ImagesPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+    panel.add_files([first, second])
+    assert not panel._manual_order
+
+    model = panel.file_list.model()
+    mime = model.mimeData([model.index(0, 0)])
+    event = QDropEvent(
+        QPoint(10, 10),
+        Qt.DropAction.MoveAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+
+    with qtbot.waitSignal(panel.file_list.order_changed):
+        panel.file_list.dropEvent(event)
+
+    assert panel._manual_order
+    panel.shutdown()
+
+
+def test_files_dropped_from_file_manager_are_added(qtbot, tmp_path: Path) -> None:
+    first = _image(tmp_path / "b.jpg")
+    second = _image(tmp_path / "a.png")
+    panel = ImagesPanel()
+    qtbot.addWidget(panel)
+    panel.show()
+
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(first)), QUrl.fromLocalFile(str(second))])
+    event = QDropEvent(
+        QPoint(10, 10),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    panel.file_list.dropEvent(event)
+
+    assert panel.file_list.count() == 2
+    assert panel.ordered_paths() == [second, first]
     panel.shutdown()
 
 
