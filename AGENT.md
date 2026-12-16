@@ -107,6 +107,13 @@ No UI yet. Pure functions with tests.
 
 **Definition of Done:** all core functions pass tests, including encrypted and corrupt input, and a deliberate failure mid-write leaves no partial output file.
 
+> Safety note: multi-output operations (Split and one-PDF-per-image) back up
+> pre-existing destinations before commit and restore them after a failed
+> commit; newly created outputs are removed. This is exception-safe, not
+> crash-proof across several files. `atomic_write()` enforces the no-clobber
+> rule at publish time, so `overwrite=False` also closes the
+> check-then-replace race.
+
 ---
 
 ### Phase 2 — Core Engine: Compression
@@ -133,6 +140,7 @@ No UI yet. Pure functions with tests.
 - [x] Placeholder thumbnail while loading; rendering done in a worker thread
 - [x] Multi-select (click, Ctrl+click, Shift+click, select all)
 - [x] Zoom slider for thumbnail size
+- [x] Animated, pixel-based wheel scrolling in the thumbnail grid
 - [x] Test with a 500-page PDF: scrolling stays smooth and memory stays flat
 
 **Definition of Done:** open a large PDF and scroll through every page with no UI freezes.

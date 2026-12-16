@@ -230,7 +230,9 @@ def test_split_writes_ranges_and_opens_folder(
     ]
     assert "Wrote 2 files" in panel.status_label.text()
     panel.open_folder_button.click()
-    assert urls and urls[0].toLocalFile() == str(folder)
+    # QUrl normalises Windows separators to '/', while str(Path) uses '\\'.
+    # Compare Path objects so both platforms assert the same destination.
+    assert urls and Path(urls[0].toLocalFile()) == folder
     panel.shutdown()
 
 

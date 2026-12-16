@@ -8,12 +8,12 @@ from pathlib import Path
 import pikepdf
 import pytest
 from PySide6.QtCore import QMimeData, QPoint, QPointF, Qt, QUrl
-from PySide6.QtGui import QDragEnterEvent, QDropEvent, QKeySequence
+from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent, QDropEvent, QKeySequence
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from leafkit.core.pagedoc import PagePlan
 from leafkit.ui.main_window import MainWindow
-from leafkit.ui.thumbnail_view import PAGE_MIME_TYPE
+from leafkit.ui.thumbnail_view import PAGE_MIME_TYPE, PageThumbnailDelegate
 
 
 def _layout(path: Path) -> list[tuple[float, int]]:
@@ -193,7 +193,13 @@ def test_thumbnail_turns_landscape_after_rotation(qtbot, small_pdf: Path) -> Non
     window.view.select_rows([0])
 
     window.rotate_selected(90)
-    qtbot.waitUntil(lambda: model.loaded_count > 0, timeout=5000)
+    qtbot.waitUntil(
+        lambda: (
+            model.data(model.index(0), Qt.ItemDataRole.DecorationRole).width()
+            > model.data(model.index(0), Qt.ItemDataRole.DecorationRole).height()
+        ),
+        timeout=5000,
+    )
 
     pixmap = model.data(model.index(0), Qt.ItemDataRole.DecorationRole)
     assert pixmap.width() > pixmap.height()
@@ -355,6 +361,137 @@ def test_pages_dropped_signal_reorders(qtbot, small_pdf: Path) -> None:
 
     assert window.plan is not None
     assert [entry.page for entry in window.plan.entries] == [3, 0, 1, 2, 4]
+
+
+def test_drop_in_gap_between_items_inserts_between_them(qtbot, small_pdf: Path) -> None:
+    window = _open(qtbot, small_pdf)
+    view = window.view
+    view.resize(1200, 600)
+    qtbot.wait(20)
+    rect0 = view.visualRect(view.model().index(0))
+    rect1 = view.visualRect(view.model().index(1))
+    gap_point = QPoint((rect0.right() + rect1.left()) // 2, rect0.center().y())
+
+    assert view._drop_target(gap_point) == 1
+
+
+def test_dragging_to_empty_space_moves_page_to_bottom(qtbot, small_pdf: Path) -> None:
+    window = _open(qtbot, small_pdf)
+    view = window.view
+    qtbot.wait(20)
+    view.select_rows([0])
+    mime = QMimeData()
+    mime.setData(PAGE_MIME_TYPE, b"0")
+
+    empty_space = QPoint(view.viewport().width() - 10, view.viewport().height() - 10)
+    move = QDragMoveEvent(
+        empty_space,
+        Qt.DropAction.MoveAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    view.dragMoveEvent(move)
+    assert move.isAccepted()
+    assert view._drop_indicator_rect is not None
+    assert view._drop_indicator_end is True
+
+    view.dropEvent(_drop_event(empty_space, mime))
+
+    assert view._drop_indicator_rect is None
+    assert window.plan is not None
+    assert [entry.page for entry in window.plan.entries] == [1, 2, 3, 4, 0]
+    assert view.selected_rows() == [4]
+
+
+def test_drag_leave_clears_drop_indicator(qtbot, small_pdf: Path) -> None:
+    window = _open(qtbot, small_pdf)
+    view = window.view
+    qtbot.wait(20)
+    mime = QMimeData()
+    mime.setData(PAGE_MIME_TYPE, b"0")
+    rect = view.visualRect(view.model().index(1))
+
+    move = QDragMoveEvent(
+        rect.center(),
+        Qt.DropAction.MoveAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    view.dragMoveEvent(move)
+    assert view._drop_indicator_rect is not None
+
+    view.dragLeaveEvent(QDragLeaveEvent())
+    assert view._drop_indicator_rect is None
+    assert view._drop_indicator_end is False
+
+
+def test_failed_move_snaps_back_to_original_position(
+    qtbot, small_pdf: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    messages = _capture_information(monkeypatch)
+    window = _open(qtbot, small_pdf)
+    view = window.view
+    view.select_rows([1])
+    view._dragging_rows = {1}
+
+    window.move_selected_to(99)
+
+    assert messages
+    assert window.undo_stack.count() == 0
+    assert view.selected_rows() == [1]
+    assert view.dragging_rows == frozenset()
+    assert [entry.page for entry in window.plan.entries] == [0, 1, 2, 3, 4]
+
+
+def test_drop_noop_snaps_back_and_ignores_drop(qtbot, small_pdf: Path) -> None:
+    window = _open(qtbot, small_pdf)
+    view = window.view
+    qtbot.wait(20)
+    view.select_rows([0])
+    mime = QMimeData()
+    mime.setData(PAGE_MIME_TYPE, b"0")
+    rect0 = view.visualRect(view.model().index(0))
+    drop = _drop_event(rect0.center() - QPoint(4, 0), mime)
+
+    view.dropEvent(drop)
+
+    assert not drop.isAccepted()
+    assert window.undo_stack.count() == 0
+    assert view.selected_rows() == [0]
+    assert view.dragging_rows == frozenset()
+
+
+def test_delegate_renders_clear_selection_difference(qtbot, small_pdf: Path) -> None:
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+
+    window = _open(qtbot, small_pdf)
+    view = window.view
+    assert isinstance(view.itemDelegate(), PageThumbnailDelegate)
+    index = view.model().index(0)
+    option = QStyleOptionViewItem()
+    option.initFrom(view)
+    from PySide6.QtCore import QRect
+
+    size = view.itemDelegate().sizeHint(option, index)
+    option.rect = QRect(0, 0, size.width(), size.height())
+
+    unselected_img = QImage(size, QImage.Format.Format_ARGB32)
+    unselected_img.fill(Qt.GlobalColor.transparent)
+    p1 = QPainter(unselected_img)
+    view.itemDelegate().paint(p1, option, index)
+    p1.end()
+
+    option.state |= QStyle.StateFlag.State_Selected
+    selected_img = QImage(size, QImage.Format.Format_ARGB32)
+    selected_img.fill(Qt.GlobalColor.transparent)
+    p2 = QPainter(selected_img)
+    view.itemDelegate().paint(p2, option, index)
+    p2.end()
+
+    assert unselected_img != selected_img
 
 
 # -- save ------------------------------------------------------------------
@@ -579,3 +716,39 @@ def test_page_plan_is_read_only_for_the_window(qtbot, small_pdf: Path) -> None:
     window.rotate_selected(90)
 
     assert original.rotation_for(0) == 0
+
+
+def test_editing_preserves_scroll_position_and_cached_thumbnails(qtbot, large_pdf: Path) -> None:
+    window = _open(qtbot, large_pdf)
+    window.resize(700, 500)
+    bar = window.view.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > 500, timeout=5000)
+
+    target_scroll = min(600, bar.maximum())
+    bar.setValue(target_scroll)
+    qtbot.waitUntil(lambda: window.view.model().loaded_count > 0, timeout=5000)
+
+    model = window.view.model()
+    resets: list[None] = []
+    model.modelReset.connect(lambda: resets.append(None))
+
+    visible = window.view._visible_pages()
+    row = visible[len(visible) // 2]
+    window.view.select_rows([row])
+
+    window.rotate_selected(90)
+    assert resets == []
+    assert bar.value() == target_scroll
+    assert model.loaded_count > 0
+
+    window.move_selected_to(row + 2)
+    assert resets == []
+    assert bar.value() == target_scroll
+
+    window.delete_selected()
+    assert resets == []
+    assert bar.value() > 0
+
+    window.undo_stack.undo()
+    assert resets == []
+    assert bar.value() > 0

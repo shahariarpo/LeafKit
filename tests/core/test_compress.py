@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+import random
 from collections.abc import Callable
 from pathlib import Path
 
@@ -64,6 +66,43 @@ def test_strong_downsamples_to_preset_dpi(image_heavy_pdf: Path, tmp_path: Path)
     image = _first_image(result.output)
     # 1200 px over 3 inches (400 dpi) capped at 120 dpi -> 360 px.
     assert image["width"] == 360
+    assert image["height"] == 360
+
+
+def _rectangular_image_pdf(path: Path, size: tuple[int, int], page_size: tuple[int, int]) -> Path:
+    """Build a one-page PDF with a non-square image filling the page."""
+    rng = random.Random(11)
+    image = Image.frombytes("RGB", size, rng.randbytes(size[0] * size[1] * 3))
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=95)
+
+    pdf = pikepdf.new()
+    stream = pdf.make_stream(buffer.getvalue())
+    stream.write(buffer.getvalue(), filter=pikepdf.Name("/DCTDecode"))
+    stream.Type = pikepdf.Name("/XObject")
+    stream.Subtype = pikepdf.Name("/Image")
+    stream.Width, stream.Height = size
+    stream.ColorSpace = pikepdf.Name("/DeviceRGB")
+    stream.BitsPerComponent = 8
+    page = pdf.add_blank_page(page_size=page_size)
+    page.Resources = pikepdf.Dictionary({"/XObject": pikepdf.Dictionary({"/Im0": stream})})
+    page.Contents = pdf.make_stream(
+        f"q {page_size[0]} 0 0 {page_size[1]} 0 0 cm /Im0 Do Q".encode()
+    )
+    pdf.save(path)
+    return path
+
+
+def test_downsampling_keeps_both_axes_at_or_above_target(tmp_path: Path) -> None:
+    # 1200x600 px over a 3x3 inch page: 400 dpi horizontally, 200 vertically.
+    source = _rectangular_image_pdf(tmp_path / "wide.pdf", (1200, 600), (216, 216))
+
+    result = compress(source, tmp_path / "strong.pdf", CompressionPreset.STRONG)
+
+    image = _first_image(result.output)
+    # Scale by the lower axis (200), so the vertical result stays at 120 dpi
+    # instead of being pushed down to 60 dpi.
+    assert image["width"] == 720
     assert image["height"] == 360
 
 
