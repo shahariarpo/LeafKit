@@ -41,7 +41,7 @@ DEFAULT_THUMBNAIL_WIDTH = 180
 MIN_THUMBNAIL_WIDTH = 80
 MAX_THUMBNAIL_WIDTH = 320
 VISIBLE_MARGIN = 8
-SCROLL_ANIMATION_MS = 150
+SCROLL_ANIMATION_MS = 120
 SCROLL_SPEED_FACTOR = 2
 
 PAGE_MIME_TYPE = "application/x-leafkit-pages"
@@ -357,7 +357,7 @@ class ThumbnailView(QListView):
 
         self._scroll_animation = QPropertyAnimation(self.verticalScrollBar(), b"value", self)
         self._scroll_animation.setDuration(SCROLL_ANIMATION_MS)
-        self._scroll_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._scroll_animation.setEasingCurve(QEasingCurve.Type.OutQuad)
         self._scroll_animation.finished.connect(self._on_scroll_finished)
         self._scroll_target: int | None = None
         for bar in (self.verticalScrollBar(), self.horizontalScrollBar()):
@@ -451,6 +451,10 @@ class ThumbnailView(QListView):
             current = self._scroll_target
         target = max(bar.minimum(), min(bar.maximum(), current + pixels))
         if target == bar.value():
+            # An opposite notch can cancel the pending trip exactly. Leaving
+            # the old animation running here would keep scrolling the wrong
+            # way, so stop it before returning.
+            self._stop_scroll_animation()
             event.accept()
             return
 

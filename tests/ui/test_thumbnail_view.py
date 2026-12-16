@@ -245,6 +245,23 @@ def test_consecutive_wheel_notches_extend_the_same_scroll(qtbot, large_pdf: Path
     view.shutdown()
 
 
+def test_opposite_wheel_notch_cancels_pending_scroll(qtbot, large_pdf: Path) -> None:
+    view = _open_scrollable_view(qtbot, large_pdf)
+    bar = view.verticalScrollBar()
+    bar.setValue(1000)
+
+    _send_wheel(view, angle=(0, -120))
+    assert view._scroll_target is not None and view._scroll_target > 1000
+
+    _send_wheel(view, angle=(0, 120))
+    assert view._scroll_target is None
+    assert view._scroll_animation.state() == view._scroll_animation.State.Stopped
+    stopped_at = bar.value()
+    qtbot.wait(SCROLL_ANIMATION_MS + 50)
+    assert bar.value() == stopped_at
+    view.shutdown()
+
+
 def test_trackpad_pixel_delta_is_used_directly(qtbot, large_pdf: Path) -> None:
     view = _open_scrollable_view(qtbot, large_pdf)
     bar = view.verticalScrollBar()
