@@ -9,7 +9,8 @@ Strategy:
    efficient, or use unsupported encodings are left alone. Effective DPI is
    estimated from the page box, not from each image's placement matrix; this
    is conservative (a small placed image may be missed) but never scales an
-   axis below the preset target.
+   axis below the preset target. pikepdf 10.18.4 has no placement-rectangle
+   API, so true placement geometry is deferred rather than guessed.
 3. If the result is not smaller than the input, the original bytes are copied
    to the output instead ("no savings") so the user never gets a worse file.
 

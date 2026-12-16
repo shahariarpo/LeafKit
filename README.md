@@ -177,7 +177,11 @@ and reports no savings (0%).
 Image DPI is estimated from the page box (the usual full-page case), not from
 each image's placement matrix. This is conservative: an image drawn in a small
 region may be missed, but scaling never pushes either axis below the preset's
-target DPI.
+target DPI. Full placement-aware DPI is deliberately deferred: pikepdf 10.18.4
+exposes image XObjects but no image-placement rectangle API, so deriving it
+would require parsing each page content stream and interpreting its
+transformation matrix. Until that is implemented and tested, no placement
+geometry is guessed.
 
 **Ghostscript is intentionally not bundled.** It is AGPL-licensed, which is
 incompatible with shipping this app, and adds packaging complexity.
