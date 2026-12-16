@@ -183,9 +183,7 @@ class PageThumbnailModel(QAbstractListModel):
 
         if new_count == old_count:
             changed = [
-                row
-                for row in range(new_count)
-                if old_plan.entries[row] != plan.entries[row]
+                row for row in range(new_count) if old_plan.entries[row] != plan.entries[row]
             ]
             self._plan = plan
             self._pixmaps = new_pixmaps
@@ -406,9 +404,7 @@ class PageThumbnailDelegate(QStyledItemDelegate):
     def sizeHint(self, option: QStyleOptionViewItem, index: QModelIndex) -> QSize:
         model = index.model()
         width = (
-            model.page_width
-            if isinstance(model, PageThumbnailModel)
-            else DEFAULT_THUMBNAIL_WIDTH
+            model.page_width if isinstance(model, PageThumbnailModel) else DEFAULT_THUMBNAIL_WIDTH
         )
         height = round(width * 1.3)
         return QSize(width + 22, height + 38)
@@ -964,9 +960,7 @@ class ThumbnailView(QListView):
         target, _, _ = self._drop_target_and_indicator(position)
         return target
 
-    def _drop_target_and_indicator(
-        self, position: QPoint
-    ) -> tuple[int, QRect | None, bool]:
+    def _drop_target_and_indicator(self, position: QPoint) -> tuple[int, QRect | None, bool]:
         """Return ``(insertion_index, indicator_bar_rect, is_end_of_doc)``."""
         count = self.page_count
         if count == 0:

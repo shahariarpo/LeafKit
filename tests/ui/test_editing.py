@@ -194,8 +194,10 @@ def test_thumbnail_turns_landscape_after_rotation(qtbot, small_pdf: Path) -> Non
 
     window.rotate_selected(90)
     qtbot.waitUntil(
-        lambda: model.data(model.index(0), Qt.ItemDataRole.DecorationRole).width()
-        > model.data(model.index(0), Qt.ItemDataRole.DecorationRole).height(),
+        lambda: (
+            model.data(model.index(0), Qt.ItemDataRole.DecorationRole).width()
+            > model.data(model.index(0), Qt.ItemDataRole.DecorationRole).height()
+        ),
         timeout=5000,
     )
 
@@ -716,9 +718,7 @@ def test_page_plan_is_read_only_for_the_window(qtbot, small_pdf: Path) -> None:
     assert original.rotation_for(0) == 0
 
 
-def test_editing_preserves_scroll_position_and_cached_thumbnails(
-    qtbot, large_pdf: Path
-) -> None:
+def test_editing_preserves_scroll_position_and_cached_thumbnails(qtbot, large_pdf: Path) -> None:
     window = _open(qtbot, large_pdf)
     window.resize(700, 500)
     bar = window.view.verticalScrollBar()
