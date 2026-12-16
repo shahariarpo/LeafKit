@@ -411,16 +411,20 @@ class MainWindow(QMainWindow):
     def move_selected_to(self, target: int) -> None:
         """Reorder the selected rows before ``target`` (drop position)."""
         if self._plan is None:
+            self.view.snap_back()
             return
         rows = self.view.selected_rows()
         if not rows:
+            self.view.snap_back()
             return
         try:
             edited = self._plan.moved(rows, target)
         except LeafKitError as exc:
+            self.view.snap_back(rows)
             QMessageBox.information(self, "Cannot move pages", str(exc))
             return
         if edited is self._plan:
+            self.view.snap_back(rows)
             return
         self._push(edited, "Reorder pages")
         start = target - sum(1 for row in rows if row < target)
