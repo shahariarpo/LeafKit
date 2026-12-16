@@ -14,8 +14,8 @@ PDFs from images. No data ever leaves your computer.
 - **Compress** — optimize PDF structure and downsample images with `Light`,
   `Balanced`, and `Strong` presets, reporting before/after sizes.
 - **Images to PDF** — batch-convert JPG, PNG, WebP, BMP, and TIFF images into
-  one PDF or one PDF per image, with EXIF orientation, alpha flattening, page
-  size, margin, and fit options.
+  one PDF or one PDF per image, with drag-and-drop ordering, large previews,
+  EXIF orientation, alpha flattening, page size, margin, and fit options.
 - **Background jobs** — Merge, Split, Compress, and Images to PDF run off the
   UI thread with progress reporting, cancellation, and atomic cleanup of
   temporary files.
@@ -117,8 +117,10 @@ The main window has five tabs: **Edit pages**, **Merge**, **Split**,
   page count.
 - **Compress** applies a `Light`, `Balanced`, or `Strong` preset and reports
   the before/after size and percentage saved.
-- **Images to PDF** adds files or a whole folder of images, sorts them naturally
-  (`img2` before `img10`) until you drag to reorder, and shows small previews.
+- **Images to PDF** adds files or a whole folder of images, or you can drag image
+  files/folders straight onto the list. It shows large 200x200 thumbnails and
+  sorts images naturally (`img2` before `img10`) until you drag to reorder; once
+  reordered, that manual order is kept when more images are added.
   JPG/JPEG, PNG, WebP, BMP, and TIFF are supported. EXIF rotation is applied
   without re-encoding JPEGs (mirrored orientations are re-encoded), transparent
   images are flattened onto white, and you can choose Fit to image, A4, or
