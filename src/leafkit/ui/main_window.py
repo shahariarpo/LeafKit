@@ -31,6 +31,7 @@ from leafkit.core.pagedoc import PagePlan
 from leafkit.ui.compress_panel import CompressPanel
 from leafkit.ui.dialogs import SettingsDialog
 from leafkit.ui.icon import app_icon
+from leafkit.ui.images_panel import ImagesPanel
 from leafkit.ui.merge_panel import MergePanel
 from leafkit.ui.settings import Settings
 from leafkit.ui.split_panel import SplitPanel
@@ -93,12 +94,19 @@ class MainWindow(QMainWindow):
         self.merge_panel = MergePanel(self.settings, self)
         self.split_panel = SplitPanel(self.settings, self)
         self.compress_panel = CompressPanel(self.settings, self)
-        self.tools = (self.merge_panel, self.split_panel, self.compress_panel)
+        self.images_panel = ImagesPanel(self.settings, self)
+        self.tools = (
+            self.merge_panel,
+            self.split_panel,
+            self.compress_panel,
+            self.images_panel,
+        )
         self.tabs = QTabWidget(self)
         self.tabs.addTab(self.view, "Edit pages")
         self.tabs.addTab(self.merge_panel, "Merge")
         self.tabs.addTab(self.split_panel, "Split")
         self.tabs.addTab(self.compress_panel, "Compress")
+        self.tabs.addTab(self.images_panel, "Images to PDF")
         self.setCentralWidget(self.tabs)
         self.view.files_dropped.connect(lambda name: self.open_pdf(Path(name)))
         self.view.pages_dropped.connect(self.move_selected_to)

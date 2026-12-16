@@ -1,7 +1,7 @@
 # LeafKit
 
-A fast, fully offline desktop app to rotate, split, merge, and compress PDFs.
-No data ever leaves your computer.
+A fast, fully offline desktop app to rotate, split, merge, compress, and create
+PDFs from images. No data ever leaves your computer.
 
 ## Features
 
@@ -13,8 +13,12 @@ No data ever leaves your computer.
   pages, or write one file per page, with live range validation.
 - **Compress** — optimize PDF structure and downsample images with `Light`,
   `Balanced`, and `Strong` presets, reporting before/after sizes.
-- **Background jobs** — Merge, Split, and Compress run off the UI thread with
-  progress reporting, cancellation, and atomic cleanup of temporary files.
+- **Images to PDF** — batch-convert JPG, PNG, WebP, BMP, and TIFF images into
+  one PDF or one PDF per image, with drag-and-drop ordering, large previews,
+  EXIF orientation, alpha flattening, page size, margin, and fit options.
+- **Background jobs** — Merge, Split, Compress, and Images to PDF run off the
+  UI thread with progress reporting, cancellation, and atomic cleanup of
+  temporary files.
 - **Themes & preferences** — follow the system palette, light mode, or dark
   mode; configure default output folder and compression preset; reopen recent
   files.
@@ -103,8 +107,8 @@ cancel.
 
 ## Tools
 
-The main window has four tabs: **Edit pages**, **Merge**, **Split**, and
-**Compress**.
+The main window has five tabs: **Edit pages**, **Merge**, **Split**,
+**Compress**, and **Images to PDF**.
 
 - **Merge** combines PDFs in the order shown; add files, drag to reorder,
   remove items, and inspect each file's page count before writing one output.
@@ -113,10 +117,22 @@ The main window has four tabs: **Edit pages**, **Merge**, **Split**, and
   page count.
 - **Compress** applies a `Light`, `Balanced`, or `Strong` preset and reports
   the before/after size and percentage saved.
+- **Images to PDF** adds files or a whole folder of images, or you can drag image
+  files/folders straight onto the list. It shows large 200x200 thumbnails and
+  sorts images naturally (`img2` before `img10`) until you drag to reorder; once
+  reordered, that manual order is kept when more images are added.
+  JPG/JPEG, PNG, WebP, BMP, and TIFF are supported. EXIF rotation is applied
+  without re-encoding JPEGs (mirrored orientations are re-encoded), transparent
+  images are flattened onto white, and you can choose Fit to image, A4, or
+  Letter pages with portrait/landscape/auto orientation, margins, and
+  fit/fill/stretch. Output is one combined PDF or one PDF per image. Corrupt
+  files are skipped and listed with reasons; if every image fails, the job
+  stops with a clear error.
 
 Every tool runs in a background thread with a progress bar and a **Cancel**
-button. Cancelling a split removes every temporary file and leaves no partial
-output; other tools only write their final output once processing completes.
+button. Cancelling a split or an images-to-PDF batch removes every temporary file and
+leaves no partial output; other tools only write their final output once
+processing completes.
 When a job finishes, **Open folder** opens the output location. Only one tool
 job can run at a time.
 
@@ -157,7 +173,7 @@ incompatible with shipping this app, and adds packaging complexity.
 ```text
 src/leafkit/
   app.py          Entry point
-  core/           UI-free PDF engine (merge, split, rotate, compress, render, ranges, file I/O)
+  core/           UI-free PDF engine (merge, split, rotate, compress, images, render, ranges, file I/O)
   ui/             PySide6 main window, thumbnail view, tool panels, workers, settings, theme
 tests/
   core/           Core engine and architecture tests
@@ -181,6 +197,7 @@ Pinned runtime dependencies from `pyproject.toml`:
 | pikepdf | `10.18.4` | MPL-2.0 |
 | pypdfium2 | `5.15.2` | BSD-3-Clause / Apache-2.0 |
 | Pillow | `13.0.0` | HPND (permissive) |
+| img2pdf | `0.6.3` | LGPL-3.0 |
 
 ## Development
 

@@ -14,6 +14,7 @@ pikepdf                      10.18.4   MPL-2.0
 qpdf (bundled with pikepdf)  -         Apache-2.0
 pypdfium2 + PDFium           5.15.2    Apache-2.0 OR BSD-3-Clause (PDFium: BSD-3-Clause)
 Pillow                       13.0.0    MIT-CMU (HPND)
+img2pdf                      0.6.3     LGPL-3.0-only
 lxml                         6.2.1     BSD-3-Clause
 typing_extensions            4.16.0    PSF-2.0
 packaging                    26.4      Apache-2.0 OR BSD-2-Clause
@@ -35,12 +36,18 @@ libffi (MIT), Brotli (MIT), libavif (BSD-2-Clause), liblzma (0BSD),
 zstd (BSD-3-Clause), libsystemd (LGPL-2.1), OpenSSL (Apache-2.0),
 microsoft-visual-cpp-runtime (distributable runtime).
 
-LGPL-3.0 compliance for Qt
---------------------------
+LGPL-3.0 compliance for Qt and img2pdf
+--------------------------------------
 The Qt libraries are loaded at runtime from PySide6/Qt/lib (Linux) or the
 application folder (Windows), are not statically linked into LeafKit, and can
 be replaced with compatible builds. Qt source code is available at
 https://code.qt.io/cgit/qt/ and from https://download.qt.io/.
+
+img2pdf ships as a pure-Python module inside the bundle and is imported, not
+modified. Its source is available from
+https://gitlab.mister-muffin.de/josch/img2pdf and from
+https://pypi.org/project/img2pdf/. The LGPL-3.0 text below applies to both
+components.
 
 Full license texts follow. Some components list more than one license; the
 texts are reproduced verbatim from the packages that ship them.
