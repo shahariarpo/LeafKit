@@ -13,7 +13,12 @@ from PySide6.QtGui import QPixmap, QWheelEvent
 from PySide6.QtWidgets import QApplication
 
 from leafkit.core.pagedoc import PageEntry, PagePlan
-from leafkit.ui.thumbnail_view import SCROLL_ANIMATION_MS, PageThumbnailModel, ThumbnailView
+from leafkit.ui.thumbnail_view import (
+    SCROLL_ANIMATION_MS,
+    SCROLL_SPEED_FACTOR,
+    PageThumbnailModel,
+    ThumbnailView,
+)
 
 
 def _plan(path: Path, pages: int) -> PagePlan:
@@ -192,9 +197,10 @@ def test_wheel_scroll_animates_to_target(qtbot, large_pdf: Path) -> None:
         pytest.skip("wheel scrolling is disabled in this Qt environment")
     view = _open_scrollable_view(qtbot, large_pdf)
     bar = view.verticalScrollBar()
-    expected = lines * bar.singleStep()
+    expected = SCROLL_SPEED_FACTOR * lines * bar.singleStep()
 
-    _send_wheel(view, angle=(0, 120))
+    # Negative angle delta is a wheel roll downward in Qt.
+    _send_wheel(view, angle=(0, -120))
 
     assert view._scroll_target == expected
     assert view._scroll_animation.targetObject() is bar
@@ -204,16 +210,35 @@ def test_wheel_scroll_animates_to_target(qtbot, large_pdf: Path) -> None:
     view.shutdown()
 
 
+def test_positive_wheel_angle_scrolls_up(qtbot, large_pdf: Path) -> None:
+    lines = QApplication.wheelScrollLines()
+    if lines <= 0:
+        pytest.skip("wheel scrolling is disabled in this Qt environment")
+    view = _open_scrollable_view(qtbot, large_pdf)
+    bar = view.verticalScrollBar()
+    step = SCROLL_SPEED_FACTOR * lines * bar.singleStep()
+    bar.setValue(3000)
+
+    _send_wheel(view, angle=(0, 120))
+
+    assert view._scroll_target == 3000 - step
+    qtbot.waitUntil(
+        lambda: bar.value() == 3000 - step,
+        timeout=SCROLL_ANIMATION_MS + 1000,
+    )
+    view.shutdown()
+
+
 def test_consecutive_wheel_notches_extend_the_same_scroll(qtbot, large_pdf: Path) -> None:
     lines = QApplication.wheelScrollLines()
     if lines <= 0:
         pytest.skip("wheel scrolling is disabled in this Qt environment")
     view = _open_scrollable_view(qtbot, large_pdf)
     bar = view.verticalScrollBar()
-    expected = 2 * lines * bar.singleStep()
+    expected = 2 * SCROLL_SPEED_FACTOR * lines * bar.singleStep()
 
-    _send_wheel(view, angle=(0, 120))
-    _send_wheel(view, angle=(0, 120))
+    _send_wheel(view, angle=(0, -120))
+    _send_wheel(view, angle=(0, -120))
 
     assert view._scroll_target == expected
     qtbot.waitUntil(lambda: bar.value() == expected, timeout=SCROLL_ANIMATION_MS + 1000)

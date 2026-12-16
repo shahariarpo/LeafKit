@@ -41,7 +41,8 @@ DEFAULT_THUMBNAIL_WIDTH = 180
 MIN_THUMBNAIL_WIDTH = 80
 MAX_THUMBNAIL_WIDTH = 320
 VISIBLE_MARGIN = 8
-SCROLL_ANIMATION_MS = 240
+SCROLL_ANIMATION_MS = 150
+SCROLL_SPEED_FACTOR = 2
 
 PAGE_MIME_TYPE = "application/x-leafkit-pages"
 
@@ -473,8 +474,10 @@ class ThumbnailView(QListView):
             if lines <= 0:
                 return None, 0
             angle = event.angleDelta()
-            x = round(angle.x() / 120 * lines)
-            y = round(angle.y() / 120 * lines)
+            # Qt reports positive angle deltas upward, but scrollbar values
+            # grow downward. Pixel deltas are already in screen direction.
+            x = -round(angle.x() / 120 * lines)
+            y = -round(angle.y() / 120 * lines)
             from_pixels = False
 
         if abs(y) >= abs(x):
@@ -483,7 +486,7 @@ class ThumbnailView(QListView):
             bar, amount = self.horizontalScrollBar(), x
         if amount == 0:
             return None, 0
-        pixels = amount if from_pixels else amount * (bar.singleStep() or 1)
+        pixels = amount if from_pixels else amount * SCROLL_SPEED_FACTOR * (bar.singleStep() or 1)
         return bar, pixels
 
     def _stop_scroll_animation(self, *_args: object) -> None:
