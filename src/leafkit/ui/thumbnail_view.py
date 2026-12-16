@@ -42,7 +42,7 @@ MIN_THUMBNAIL_WIDTH = 80
 MAX_THUMBNAIL_WIDTH = 320
 VISIBLE_MARGIN = 8
 SCROLL_ANIMATION_MS = 120
-SCROLL_SPEED_FACTOR = 2
+SCROLL_SPEED_FACTOR = 3.5
 
 PAGE_MIME_TYPE = "application/x-leafkit-pages"
 
@@ -470,27 +470,28 @@ class ThumbnailView(QListView):
     def _wheel_target(self, event: QWheelEvent) -> tuple[QScrollBar | None, int]:
         """Return the scrollbar and pixel delta a wheel event should move."""
         pixel_delta = event.pixelDelta()
-        if not pixel_delta.isNull():
-            x, y = pixel_delta.x(), pixel_delta.y()
-            from_pixels = True
+        from_pixels = not pixel_delta.isNull()
+        if from_pixels:
+            # Qt reports both pixel and angle deltas positive upward, whereas
+            # scrollbar values grow downward.
+            raw_x, raw_y = -pixel_delta.x(), -pixel_delta.y()
         else:
             lines = QApplication.wheelScrollLines()
             if lines <= 0:
                 return None, 0
             angle = event.angleDelta()
-            # Qt reports positive angle deltas upward, but scrollbar values
-            # grow downward. Pixel deltas are already in screen direction.
-            x = -round(angle.x() / 120 * lines)
-            y = -round(angle.y() / 120 * lines)
-            from_pixels = False
+            raw_x, raw_y = -angle.x(), -angle.y()
 
-        if abs(y) >= abs(x):
-            bar, amount = self.verticalScrollBar(), y
+        if abs(raw_y) >= abs(raw_x):
+            bar, amount = self.verticalScrollBar(), raw_y
         else:
-            bar, amount = self.horizontalScrollBar(), x
+            bar, amount = self.horizontalScrollBar(), raw_x
         if amount == 0:
             return None, 0
-        pixels = amount if from_pixels else amount * SCROLL_SPEED_FACTOR * (bar.singleStep() or 1)
+        if from_pixels:
+            pixels = round(amount * SCROLL_SPEED_FACTOR)
+        else:
+            pixels = round(amount / 120 * lines * SCROLL_SPEED_FACTOR * (bar.singleStep() or 1))
         return bar, pixels
 
     def _stop_scroll_animation(self, *_args: object) -> None:

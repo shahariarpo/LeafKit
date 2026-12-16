@@ -197,7 +197,7 @@ def test_wheel_scroll_animates_to_target(qtbot, large_pdf: Path) -> None:
         pytest.skip("wheel scrolling is disabled in this Qt environment")
     view = _open_scrollable_view(qtbot, large_pdf)
     bar = view.verticalScrollBar()
-    expected = SCROLL_SPEED_FACTOR * lines * bar.singleStep()
+    expected = round(SCROLL_SPEED_FACTOR * lines * bar.singleStep())
 
     # Negative angle delta is a wheel roll downward in Qt.
     _send_wheel(view, angle=(0, -120))
@@ -216,7 +216,7 @@ def test_positive_wheel_angle_scrolls_up(qtbot, large_pdf: Path) -> None:
         pytest.skip("wheel scrolling is disabled in this Qt environment")
     view = _open_scrollable_view(qtbot, large_pdf)
     bar = view.verticalScrollBar()
-    step = SCROLL_SPEED_FACTOR * lines * bar.singleStep()
+    step = round(SCROLL_SPEED_FACTOR * lines * bar.singleStep())
     bar.setValue(3000)
 
     _send_wheel(view, angle=(0, 120))
@@ -235,7 +235,7 @@ def test_consecutive_wheel_notches_extend_the_same_scroll(qtbot, large_pdf: Path
         pytest.skip("wheel scrolling is disabled in this Qt environment")
     view = _open_scrollable_view(qtbot, large_pdf)
     bar = view.verticalScrollBar()
-    expected = 2 * SCROLL_SPEED_FACTOR * lines * bar.singleStep()
+    expected = 2 * round(SCROLL_SPEED_FACTOR * lines * bar.singleStep())
 
     _send_wheel(view, angle=(0, -120))
     _send_wheel(view, angle=(0, -120))
@@ -262,14 +262,37 @@ def test_opposite_wheel_notch_cancels_pending_scroll(qtbot, large_pdf: Path) -> 
     view.shutdown()
 
 
-def test_trackpad_pixel_delta_is_used_directly(qtbot, large_pdf: Path) -> None:
+def test_trackpad_pixel_delta_scrolls_in_qt_direction(qtbot, large_pdf: Path) -> None:
     view = _open_scrollable_view(qtbot, large_pdf)
     bar = view.verticalScrollBar()
+    expected_down = round(80 * SCROLL_SPEED_FACTOR)
 
-    _send_wheel(view, pixels=(0, 80))
+    # Negative pixel delta scrolls downward in Qt, matching angleDelta().
+    _send_wheel(view, pixels=(0, -80))
 
-    assert view._scroll_target == 80
-    qtbot.waitUntil(lambda: bar.value() == 80, timeout=SCROLL_ANIMATION_MS + 1000)
+    assert view._scroll_target == expected_down
+    qtbot.waitUntil(lambda: bar.value() == expected_down, timeout=SCROLL_ANIMATION_MS + 1000)
+
+    _send_wheel(view, pixels=(0, 40))
+
+    expected_up = expected_down - round(40 * SCROLL_SPEED_FACTOR)
+    assert view._scroll_target == expected_up
+    qtbot.waitUntil(lambda: bar.value() == expected_up, timeout=SCROLL_ANIMATION_MS + 1000)
+    view.shutdown()
+
+
+def test_fractional_wheel_angle_is_not_dropped(qtbot, large_pdf: Path) -> None:
+    lines = QApplication.wheelScrollLines()
+    if lines <= 0:
+        pytest.skip("wheel scrolling is disabled in this Qt environment")
+    view = _open_scrollable_view(qtbot, large_pdf)
+    bar = view.verticalScrollBar()
+    expected = round(15 / 120 * lines * SCROLL_SPEED_FACTOR * (bar.singleStep() or 1))
+
+    _send_wheel(view, angle=(0, -15))
+
+    assert view._scroll_target == expected
+    qtbot.waitUntil(lambda: bar.value() == expected, timeout=SCROLL_ANIMATION_MS + 1000)
     view.shutdown()
 
 
@@ -277,8 +300,8 @@ def test_manual_scroll_cancels_the_animation(qtbot, large_pdf: Path) -> None:
     view = _open_scrollable_view(qtbot, large_pdf)
     bar = view.verticalScrollBar()
 
-    _send_wheel(view, pixels=(0, 400))
-    assert view._scroll_target == 400
+    _send_wheel(view, pixels=(0, -400))
+    assert view._scroll_target == round(400 * SCROLL_SPEED_FACTOR)
     bar.sliderPressed.emit()
 
     assert view._scroll_target is None
@@ -292,11 +315,11 @@ def test_manual_scroll_cancels_the_animation(qtbot, large_pdf: Path) -> None:
 def test_reloading_or_zooming_cancels_the_animation(qtbot, large_pdf: Path) -> None:
     view = _open_scrollable_view(qtbot, large_pdf)
 
-    _send_wheel(view, pixels=(0, 400))
+    _send_wheel(view, pixels=(0, -400))
     view.set_thumbnail_width(240)
     assert view._scroll_target is None
 
-    _send_wheel(view, pixels=(0, 400))
+    _send_wheel(view, pixels=(0, -400))
     view.set_plan(view._thumbnails.plan)
     assert view._scroll_target is None
     assert view.verticalScrollBar().value() == 0
