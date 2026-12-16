@@ -19,6 +19,7 @@ import math
 import os
 import re
 import tempfile
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -35,9 +36,9 @@ from leafkit.core.errors import (
 )
 from leafkit.core.fileio import (
     atomic_write,
+    commit_staged_outputs,
     ensure_distinct,
     ensure_output_available,
-    fsync_directory,
     fsync_file,
 )
 from leafkit.core.progress import (
@@ -184,7 +185,6 @@ def images_to_pdf(
 
     merged: pikepdf.Pdf | None = None if settings.one_pdf_per_image else pikepdf.new()
     staged: list[tuple[Path, Path]] = []
-    placed: list[Path] = []
     failed: list[ImageFailure] = []
     converted = 0
     report(progress, 0, len(paths))
@@ -232,12 +232,8 @@ def images_to_pdf(
 
         if settings.one_pdf_per_image:
             _ensure_targets_available(targets, overwrite)
-            for temp, target in staged:
-                os.replace(temp, target)
-                placed.append(target)
+            outputs = commit_staged_outputs(staged, overwrite=overwrite)
             staged.clear()
-            fsync_directory(output_dir)
-            outputs = placed
         else:
             assert merged is not None and final_output is not None
             atomic_write(final_output, lambda tmp: merged.save(tmp), overwrite=overwrite)
@@ -245,8 +241,6 @@ def images_to_pdf(
     except BaseException:
         for temp, _ in staged:
             temp.unlink(missing_ok=True)
-        for target in placed:
-            target.unlink(missing_ok=True)
         raise
     finally:
         if merged is not None:
@@ -321,7 +315,8 @@ def _layout_fun(prepared: _PreparedImage, options: ImageOptions):
 
 
 def _ensure_unique_targets(targets: Sequence[Path]) -> None:
-    duplicates = sorted({path.name for path in targets if targets.count(path) > 1})
+    counts = Counter(targets)
+    duplicates = sorted({path.name for path, count in counts.items() if count > 1})
     if duplicates:
         raise ImageOptionError(
             "These images would write the same output file: " + ", ".join(duplicates)

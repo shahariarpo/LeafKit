@@ -107,6 +107,13 @@ No UI yet. Pure functions with tests.
 
 **Definition of Done:** all core functions pass tests, including encrypted and corrupt input, and a deliberate failure mid-write leaves no partial output file.
 
+> Safety note: multi-output operations (Split and one-PDF-per-image) back up
+> pre-existing destinations before commit and restore them after a failed
+> commit; newly created outputs are removed. This is exception-safe, not
+> crash-proof across several files. `atomic_write()` enforces the no-clobber
+> rule at publish time, so `overwrite=False` also closes the
+> check-then-replace race.
+
 ---
 
 ### Phase 2 — Core Engine: Compression

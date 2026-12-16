@@ -6,7 +6,10 @@ Strategy:
    object streams (the cheap baseline win, especially on saver-generated PDFs).
 2. Downsample images that are stored at a higher resolution than the preset
    needs, and re-encode them as JPEG. Images that are already small, already
-   efficient, or use unsupported encodings are left alone.
+   efficient, or use unsupported encodings are left alone. Effective DPI is
+   estimated from the page box, not from each image's placement matrix; this
+   is conservative (a small placed image may be missed) but never scales an
+   axis below the preset target.
 3. If the result is not smaller than the input, the original bytes are copied
    to the output instead ("no savings") so the user never gets a worse file.
 
@@ -190,10 +193,13 @@ def _recompress_images(
                 continue
             width = int(stream.Width)
             height = int(stream.Height)
-            effective_dpi = max(width / width_inches, height / height_inches)
+            # Scale by the lower axis so neither axis drops below max_dpi.
+            effective_dpi = min(width / width_inches, height / height_inches)
             key = stream.objgen
             previous = usage.get(key)
-            if previous is None or effective_dpi > previous[1]:
+            # With several placements, protect the largest displayed size,
+            # which is the one with the lowest effective DPI.
+            if previous is None or effective_dpi < previous[1]:
                 usage[key] = (stream, effective_dpi)
         report(progress, index, total)
 
