@@ -436,7 +436,7 @@ class MainWindow(QMainWindow):
     def _apply_plan(self, plan: PagePlan) -> None:
         selected = self.view.selected_rows()
         self._plan = plan
-        self.view.set_plan(plan)
+        self.view.update_plan(plan)
         self.view.select_rows(selected)
         self._update_state()
 

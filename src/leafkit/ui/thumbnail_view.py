@@ -140,6 +140,55 @@ class PageThumbnailModel(QAbstractListModel):
         self._visible.clear()
         self.endResetModel()
 
+    def update_plan(self, plan: PagePlan) -> None:
+        """Update the plan in-place without resetting the model or clearing
+        unchanged thumbnails."""
+        if self._plan is None or self._plan.source != plan.source:
+            self.set_plan(plan)
+            return
+
+        old_plan = self._plan
+        cached_by_entry = {
+            old_plan.entries[row]: pixmap
+            for row, pixmap in self._pixmaps.items()
+            if row < len(old_plan.entries)
+        }
+        new_pixmaps: OrderedDict[int, QPixmap] = OrderedDict()
+        for row, entry in enumerate(plan.entries):
+            pixmap = cached_by_entry.get(entry)
+            if pixmap is not None:
+                new_pixmaps[row] = pixmap
+
+        old_count = len(old_plan.entries)
+        new_count = len(plan.entries)
+        self._generation += 1
+        self._pending.clear()
+
+        if new_count == old_count:
+            changed = [
+                row
+                for row in range(new_count)
+                if old_plan.entries[row] != plan.entries[row]
+            ]
+            self._plan = plan
+            self._pixmaps = new_pixmaps
+            if changed:
+                self.dataChanged.emit(self.index(changed[0]), self.index(changed[-1]))
+        elif new_count < old_count:
+            self.beginRemoveRows(QModelIndex(), new_count, old_count - 1)
+            self._plan = plan
+            self._pixmaps = new_pixmaps
+            self.endRemoveRows()
+            if new_count > 0:
+                self.dataChanged.emit(self.index(0), self.index(new_count - 1))
+        else:
+            self.beginInsertRows(QModelIndex(), old_count, new_count - 1)
+            self._plan = plan
+            self._pixmaps = new_pixmaps
+            self.endInsertRows()
+            if old_count > 0:
+                self.dataChanged.emit(self.index(0), self.index(old_count - 1))
+
     def clear(self) -> None:
         self.beginResetModel()
         self._plan = None
@@ -401,6 +450,15 @@ class ThumbnailView(QListView):
         self._loader.set_source(plan.source, self._thumbnails.page_width)
         self._thumbnails.set_plan(plan)
         self.scrollToTop()
+        self._request_visible()
+
+    def update_plan(self, plan: PagePlan) -> None:
+        """Apply an edited ``plan`` without resetting scroll or unchanged thumbnails."""
+        if self._thumbnails.plan is None or self._thumbnails.plan.source != plan.source:
+            self.set_plan(plan)
+            return
+        self._loader.set_source(plan.source, self._thumbnails.page_width)
+        self._thumbnails.update_plan(plan)
         self._request_visible()
 
     def select_rows(self, rows: Iterable[int]) -> None:

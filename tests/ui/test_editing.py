@@ -193,7 +193,11 @@ def test_thumbnail_turns_landscape_after_rotation(qtbot, small_pdf: Path) -> Non
     window.view.select_rows([0])
 
     window.rotate_selected(90)
-    qtbot.waitUntil(lambda: model.loaded_count > 0, timeout=5000)
+    qtbot.waitUntil(
+        lambda: model.data(model.index(0), Qt.ItemDataRole.DecorationRole).width()
+        > model.data(model.index(0), Qt.ItemDataRole.DecorationRole).height(),
+        timeout=5000,
+    )
 
     pixmap = model.data(model.index(0), Qt.ItemDataRole.DecorationRole)
     assert pixmap.width() > pixmap.height()
@@ -579,3 +583,41 @@ def test_page_plan_is_read_only_for_the_window(qtbot, small_pdf: Path) -> None:
     window.rotate_selected(90)
 
     assert original.rotation_for(0) == 0
+
+
+def test_editing_preserves_scroll_position_and_cached_thumbnails(
+    qtbot, large_pdf: Path
+) -> None:
+    window = _open(qtbot, large_pdf)
+    window.resize(700, 500)
+    bar = window.view.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > 500, timeout=5000)
+
+    target_scroll = min(600, bar.maximum())
+    bar.setValue(target_scroll)
+    qtbot.waitUntil(lambda: window.view.model().loaded_count > 0, timeout=5000)
+
+    model = window.view.model()
+    resets: list[None] = []
+    model.modelReset.connect(lambda: resets.append(None))
+
+    visible = window.view._visible_pages()
+    row = visible[len(visible) // 2]
+    window.view.select_rows([row])
+
+    window.rotate_selected(90)
+    assert resets == []
+    assert bar.value() == target_scroll
+    assert model.loaded_count > 0
+
+    window.move_selected_to(row + 2)
+    assert resets == []
+    assert bar.value() == target_scroll
+
+    window.delete_selected()
+    assert resets == []
+    assert bar.value() > 0
+
+    window.undo_stack.undo()
+    assert resets == []
+    assert bar.value() > 0
