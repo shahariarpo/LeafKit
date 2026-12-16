@@ -6,12 +6,14 @@ import io
 import time
 from pathlib import Path
 
+import pytest
 from PIL import Image
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QPoint, QPointF, Qt
+from PySide6.QtGui import QPixmap, QWheelEvent
+from PySide6.QtWidgets import QApplication
 
 from leafkit.core.pagedoc import PageEntry, PagePlan
-from leafkit.ui.thumbnail_view import PageThumbnailModel, ThumbnailView
+from leafkit.ui.thumbnail_view import SCROLL_ANIMATION_MS, PageThumbnailModel, ThumbnailView
 
 
 def _plan(path: Path, pages: int) -> PagePlan:
@@ -148,3 +150,112 @@ def test_scrolling_all_500_pages_stays_bounded(qtbot, large_pdf: Path) -> None:
     elapsed = time.perf_counter() - started
     assert model.loaded_count <= 60
     assert elapsed < 5.0
+
+
+def _send_wheel(
+    view: ThumbnailView,
+    *,
+    angle: tuple[int, int] = (0, 0),
+    pixels: tuple[int, int] = (0, 0),
+) -> None:
+    """Deliver a synthetic wheel event without depending on real hardware."""
+    position = QPointF(20, 20)
+    event = QWheelEvent(
+        position,
+        position,
+        QPoint(*pixels),
+        QPoint(*angle),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    # Wheel events are delivered to the scroll area's viewport in real use.
+    QApplication.sendEvent(view.viewport(), event)
+
+
+def _open_scrollable_view(qtbot, large_pdf: Path) -> ThumbnailView:
+    view = ThumbnailView()
+    qtbot.addWidget(view)
+    view.resize(700, 500)
+    view.show()
+    view.open_pdf(large_pdf)
+    view.verticalScrollBar().setValue(0)
+    # Let the initial show/resize settle so it cannot cancel the animation.
+    qtbot.wait(50)
+    return view
+
+
+def test_wheel_scroll_animates_to_target(qtbot, large_pdf: Path) -> None:
+    lines = QApplication.wheelScrollLines()
+    if lines <= 0:
+        pytest.skip("wheel scrolling is disabled in this Qt environment")
+    view = _open_scrollable_view(qtbot, large_pdf)
+    bar = view.verticalScrollBar()
+    expected = lines * bar.singleStep()
+
+    _send_wheel(view, angle=(0, 120))
+
+    assert view._scroll_target == expected
+    assert view._scroll_animation.targetObject() is bar
+    assert bar.value() < expected  # no instant jump before the event loop runs
+    qtbot.waitUntil(lambda: bar.value() == expected, timeout=SCROLL_ANIMATION_MS + 1000)
+    assert view._scroll_target is None
+    view.shutdown()
+
+
+def test_consecutive_wheel_notches_extend_the_same_scroll(qtbot, large_pdf: Path) -> None:
+    lines = QApplication.wheelScrollLines()
+    if lines <= 0:
+        pytest.skip("wheel scrolling is disabled in this Qt environment")
+    view = _open_scrollable_view(qtbot, large_pdf)
+    bar = view.verticalScrollBar()
+    expected = 2 * lines * bar.singleStep()
+
+    _send_wheel(view, angle=(0, 120))
+    _send_wheel(view, angle=(0, 120))
+
+    assert view._scroll_target == expected
+    qtbot.waitUntil(lambda: bar.value() == expected, timeout=SCROLL_ANIMATION_MS + 1000)
+    view.shutdown()
+
+
+def test_trackpad_pixel_delta_is_used_directly(qtbot, large_pdf: Path) -> None:
+    view = _open_scrollable_view(qtbot, large_pdf)
+    bar = view.verticalScrollBar()
+
+    _send_wheel(view, pixels=(0, 80))
+
+    assert view._scroll_target == 80
+    qtbot.waitUntil(lambda: bar.value() == 80, timeout=SCROLL_ANIMATION_MS + 1000)
+    view.shutdown()
+
+
+def test_manual_scroll_cancels_the_animation(qtbot, large_pdf: Path) -> None:
+    view = _open_scrollable_view(qtbot, large_pdf)
+    bar = view.verticalScrollBar()
+
+    _send_wheel(view, pixels=(0, 400))
+    assert view._scroll_target == 400
+    bar.sliderPressed.emit()
+
+    assert view._scroll_target is None
+    assert view._scroll_animation.state() == view._scroll_animation.State.Stopped
+    stopped_at = bar.value()
+    qtbot.wait(SCROLL_ANIMATION_MS + 50)
+    assert bar.value() == stopped_at
+    view.shutdown()
+
+
+def test_reloading_or_zooming_cancels_the_animation(qtbot, large_pdf: Path) -> None:
+    view = _open_scrollable_view(qtbot, large_pdf)
+
+    _send_wheel(view, pixels=(0, 400))
+    view.set_thumbnail_width(240)
+    assert view._scroll_target is None
+
+    _send_wheel(view, pixels=(0, 400))
+    view.set_plan(view._thumbnails.plan)
+    assert view._scroll_target is None
+    assert view.verticalScrollBar().value() == 0
+    view.shutdown()

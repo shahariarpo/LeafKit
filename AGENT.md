@@ -140,6 +140,7 @@ No UI yet. Pure functions with tests.
 - [x] Placeholder thumbnail while loading; rendering done in a worker thread
 - [x] Multi-select (click, Ctrl+click, Shift+click, select all)
 - [x] Zoom slider for thumbnail size
+- [x] Animated, pixel-based wheel scrolling in the thumbnail grid
 - [x] Test with a 500-page PDF: scrolling stays smooth and memory stays flat
 
 **Definition of Done:** open a large PDF and scroll through every page with no UI freezes.

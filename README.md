@@ -88,8 +88,9 @@ reports both the original failure and the cleanup failure.
 
 Open a PDF via `leafkit file.pdf`, **File > Open**, **File > Open Recent**, or
 drag-and-drop. Thumbnails render lazily in the background for pages near the
-viewport, so large documents stay responsive. Use the zoom slider or menu
-shortcuts to adjust thumbnail size.
+viewport, so large documents stay responsive. Mouse-wheel and trackpad scrolling
+are animated and pixel-based, so the grid glides instead of jumping row by row.
+Use the zoom slider or menu shortcuts to adjust thumbnail size.
 
 In the **Edit pages** tab, select pages to rotate left/right or delete, or drag
 a selection to reorder pages. Thumbnails update immediately, and nothing is

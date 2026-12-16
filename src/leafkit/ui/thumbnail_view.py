@@ -9,10 +9,12 @@ from pathlib import Path
 
 from PySide6.QtCore import (
     QAbstractListModel,
+    QEasingCurve,
     QMimeData,
     QModelIndex,
     QObject,
     QPoint,
+    QPropertyAnimation,
     QRect,
     QSize,
     Qt,
@@ -20,8 +22,16 @@ from PySide6.QtCore import (
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QDragEnterEvent, QDropEvent, QPainter, QPalette, QPixmap
-from PySide6.QtWidgets import QAbstractItemView, QListView
+from PySide6.QtGui import (
+    QColor,
+    QDragEnterEvent,
+    QDropEvent,
+    QPainter,
+    QPalette,
+    QPixmap,
+    QWheelEvent,
+)
+from PySide6.QtWidgets import QAbstractItemView, QApplication, QListView, QScrollBar
 
 from leafkit.core.errors import LeafKitError
 from leafkit.core.pagedoc import PagePlan
@@ -31,6 +41,7 @@ DEFAULT_THUMBNAIL_WIDTH = 180
 MIN_THUMBNAIL_WIDTH = 80
 MAX_THUMBNAIL_WIDTH = 320
 VISIBLE_MARGIN = 8
+SCROLL_ANIMATION_MS = 240
 
 PAGE_MIME_TYPE = "application/x-leafkit-pages"
 
@@ -321,6 +332,10 @@ class ThumbnailView(QListView):
         self.setResizeMode(QListView.ResizeMode.Adjust)
         self.setMovement(QListView.Movement.Static)
         self.setUniformItemSizes(True)
+        # Pixel scrolling keeps the scrollbar continuous; wheel events are
+        # animated separately so a notch eases into place instead of jumping.
+        self.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setSpacing(8)
         self.setWordWrap(False)
@@ -338,6 +353,15 @@ class ThumbnailView(QListView):
         self._loader.start()
         self.verticalScrollBar().valueChanged.connect(self._request_visible)
         self._thumbnails.modelReset.connect(self._request_visible)
+
+        self._scroll_animation = QPropertyAnimation(self.verticalScrollBar(), b"value", self)
+        self._scroll_animation.setDuration(SCROLL_ANIMATION_MS)
+        self._scroll_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._scroll_animation.finished.connect(self._on_scroll_finished)
+        self._scroll_target: int | None = None
+        for bar in (self.verticalScrollBar(), self.horizontalScrollBar()):
+            bar.sliderPressed.connect(self._stop_scroll_animation)
+            bar.rangeChanged.connect(self._stop_scroll_animation)
         # Owned by the widget (unlike QTimer.singleShot), so deleting the view
         # before the event loop runs cannot fire a callback on a dead object.
         self._first_layout_timer = QTimer(self)
@@ -370,6 +394,7 @@ class ThumbnailView(QListView):
 
     def set_plan(self, plan: PagePlan) -> None:
         """Show ``plan``; rows are positions in the plan, not source pages."""
+        self._stop_scroll_animation()
         # Point the loader at the source first: set_plan() emits modelReset,
         # which asks for thumbnails immediately.
         self._loader.set_source(plan.source, self._thumbnails.page_width)
@@ -394,6 +419,7 @@ class ThumbnailView(QListView):
         width = max(MIN_THUMBNAIL_WIDTH, min(MAX_THUMBNAIL_WIDTH, int(width)))
         if width == self._thumbnails.page_width:
             return
+        self._stop_scroll_animation()
         path = self._thumbnails.path
         if path is not None:
             self._loader.set_source(path, width)
@@ -402,7 +428,70 @@ class ThumbnailView(QListView):
         self._request_visible()
 
     def shutdown(self) -> None:
+        self._stop_scroll_animation()
         self._loader.stop()
+
+    # -- scrolling -----------------------------------------------------
+
+    def wheelEvent(self, event: QWheelEvent) -> None:
+        """Ease wheel movement instead of jumping an entire row at a time."""
+        bar, pixels = self._wheel_target(event)
+        if bar is None or pixels == 0:
+            super().wheelEvent(event)
+            return
+        if bar.minimum() == bar.maximum():
+            event.ignore()
+            return
+
+        # A second notch during an animation extends the same trip rather
+        # than restarting from the currently interpolated position.
+        current = bar.value()
+        if self._scroll_animation.targetObject() is bar and self._scroll_target is not None:
+            current = self._scroll_target
+        target = max(bar.minimum(), min(bar.maximum(), current + pixels))
+        if target == bar.value():
+            event.accept()
+            return
+
+        self._stop_scroll_animation()
+        self._scroll_animation.setTargetObject(bar)
+        self._scroll_animation.setPropertyName(b"value")
+        self._scroll_animation.setStartValue(bar.value())
+        self._scroll_animation.setEndValue(target)
+        self._scroll_target = target
+        self._scroll_animation.start()
+        event.accept()
+
+    def _wheel_target(self, event: QWheelEvent) -> tuple[QScrollBar | None, int]:
+        """Return the scrollbar and pixel delta a wheel event should move."""
+        pixel_delta = event.pixelDelta()
+        if not pixel_delta.isNull():
+            x, y = pixel_delta.x(), pixel_delta.y()
+            from_pixels = True
+        else:
+            lines = QApplication.wheelScrollLines()
+            if lines <= 0:
+                return None, 0
+            angle = event.angleDelta()
+            x = round(angle.x() / 120 * lines)
+            y = round(angle.y() / 120 * lines)
+            from_pixels = False
+
+        if abs(y) >= abs(x):
+            bar, amount = self.verticalScrollBar(), y
+        else:
+            bar, amount = self.horizontalScrollBar(), x
+        if amount == 0:
+            return None, 0
+        pixels = amount if from_pixels else amount * (bar.singleStep() or 1)
+        return bar, pixels
+
+    def _stop_scroll_animation(self, *_args: object) -> None:
+        self._scroll_animation.stop()
+        self._scroll_target = None
+
+    def _on_scroll_finished(self) -> None:
+        self._scroll_target = None
 
     # -- drag and drop -------------------------------------------------
 
@@ -541,6 +630,7 @@ class ThumbnailView(QListView):
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        self._stop_scroll_animation()
         self._request_visible()
 
     def closeEvent(self, event) -> None:
