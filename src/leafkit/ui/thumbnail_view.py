@@ -4,19 +4,18 @@ from __future__ import annotations
 
 import itertools
 import threading
+import time
 from collections import OrderedDict, deque
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import (
     QAbstractListModel,
-    QEasingCurve,
     QMimeData,
     QModelIndex,
     QObject,
     QPoint,
     QPointF,
-    QPropertyAnimation,
     QRect,
     QRectF,
     QSize,
@@ -609,11 +608,13 @@ class ThumbnailView(QListView):
         self.verticalScrollBar().valueChanged.connect(self._request_visible)
         self._thumbnails.modelReset.connect(self._request_visible)
 
-        self._scroll_animation = QPropertyAnimation(self.verticalScrollBar(), b"value", self)
-        self._scroll_animation.setDuration(SCROLL_ANIMATION_MS)
-        self._scroll_animation.setEasingCurve(QEasingCurve.Type.OutQuad)
-        self._scroll_animation.finished.connect(self._on_scroll_finished)
+        self._scroll_timer = QTimer(self)
+        self._scroll_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._scroll_timer.timeout.connect(self._tick_scroll_animation)
+        self._scroll_bar: QScrollBar | None = None
+        self._scroll_start: int = 0
         self._scroll_target: int | None = None
+        self._scroll_started_at: float = 0.0
         for bar in (self.verticalScrollBar(), self.horizontalScrollBar()):
             bar.sliderPressed.connect(self._stop_scroll_animation)
             bar.rangeChanged.connect(self._stop_scroll_animation)
@@ -724,7 +725,7 @@ class ThumbnailView(QListView):
         # A second notch during an animation extends the same trip rather
         # than restarting from the currently interpolated position.
         current = bar.value()
-        if self._scroll_animation.targetObject() is bar and self._scroll_target is not None:
+        if self._scroll_bar is bar and self._scroll_target is not None:
             current = self._scroll_target
         target = max(bar.minimum(), min(bar.maximum(), current + pixels))
         if target == bar.value():
@@ -735,13 +736,13 @@ class ThumbnailView(QListView):
             event.accept()
             return
 
-        self._stop_scroll_animation()
-        self._scroll_animation.setTargetObject(bar)
-        self._scroll_animation.setPropertyName(b"value")
-        self._scroll_animation.setStartValue(bar.value())
-        self._scroll_animation.setEndValue(target)
+        self._scroll_bar = bar
+        self._scroll_start = bar.value()
         self._scroll_target = target
-        self._scroll_animation.start()
+        self._scroll_started_at = time.perf_counter()
+        self._scroll_timer.setInterval(self._scroll_frame_interval_ms())
+        if not self._scroll_timer.isActive():
+            self._scroll_timer.start()
         event.accept()
 
     def _wheel_target(self, event: QWheelEvent) -> tuple[QScrollBar | None, int]:
@@ -771,11 +772,36 @@ class ThumbnailView(QListView):
             pixels = round(amount / 120 * lines * SCROLL_SPEED_FACTOR * (bar.singleStep() or 1))
         return bar, pixels
 
-    def _stop_scroll_animation(self, *_args: object) -> None:
-        self._scroll_animation.stop()
-        self._scroll_target = None
+    def _scroll_frame_interval_ms(self) -> int:
+        """Match the active display's refresh rate, capped at 60-250 Hz."""
+        screen = self.screen()
+        rate = screen.refreshRate() if screen is not None else 60.0
+        if rate <= 0:
+            rate = 60.0
+        return max(4, min(16, int(1000.0 / rate)))
 
-    def _on_scroll_finished(self) -> None:
+    def _tick_scroll_animation(self) -> None:
+        bar = self._scroll_bar
+        target = self._scroll_target
+        if bar is None or target is None:
+            self._stop_scroll_animation()
+            return
+
+        elapsed_ms = (time.perf_counter() - self._scroll_started_at) * 1000.0
+        progress = min(1.0, elapsed_ms / SCROLL_ANIMATION_MS)
+        # Cubic ease-out gives an immediate response and a smooth settle.
+        eased = 1.0 - (1.0 - progress) ** 3
+        value = round(self._scroll_start + (target - self._scroll_start) * eased)
+        bar.setValue(value)
+
+        if progress >= 1.0 or value == target:
+            if bar.value() != target:
+                bar.setValue(target)
+            self._stop_scroll_animation()
+
+    def _stop_scroll_animation(self, *_args: object) -> None:
+        self._scroll_timer.stop()
+        self._scroll_bar = None
         self._scroll_target = None
 
     # -- drag and drop -------------------------------------------------

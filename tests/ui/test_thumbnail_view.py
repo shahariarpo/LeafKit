@@ -203,7 +203,8 @@ def test_wheel_scroll_animates_to_target(qtbot, large_pdf: Path) -> None:
     _send_wheel(view, angle=(0, -120))
 
     assert view._scroll_target == expected
-    assert view._scroll_animation.targetObject() is bar
+    assert view._scroll_bar is bar
+    assert view._scroll_timer.isActive()
     assert bar.value() < expected  # no instant jump before the event loop runs
     qtbot.waitUntil(lambda: bar.value() == expected, timeout=SCROLL_ANIMATION_MS + 1000)
     assert view._scroll_target is None
@@ -255,7 +256,7 @@ def test_opposite_wheel_notch_cancels_pending_scroll(qtbot, large_pdf: Path) -> 
 
     _send_wheel(view, angle=(0, 120))
     assert view._scroll_target is None
-    assert view._scroll_animation.state() == view._scroll_animation.State.Stopped
+    assert not view._scroll_timer.isActive()
     stopped_at = bar.value()
     qtbot.wait(SCROLL_ANIMATION_MS + 50)
     assert bar.value() == stopped_at
@@ -305,7 +306,7 @@ def test_manual_scroll_cancels_the_animation(qtbot, large_pdf: Path) -> None:
     bar.sliderPressed.emit()
 
     assert view._scroll_target is None
-    assert view._scroll_animation.state() == view._scroll_animation.State.Stopped
+    assert not view._scroll_timer.isActive()
     stopped_at = bar.value()
     qtbot.wait(SCROLL_ANIMATION_MS + 50)
     assert bar.value() == stopped_at
@@ -318,9 +319,37 @@ def test_reloading_or_zooming_cancels_the_animation(qtbot, large_pdf: Path) -> N
     _send_wheel(view, pixels=(0, -400))
     view.set_thumbnail_width(240)
     assert view._scroll_target is None
+    assert not view._scroll_timer.isActive()
 
     _send_wheel(view, pixels=(0, -400))
     view.set_plan(view._thumbnails.plan)
     assert view._scroll_target is None
     assert view.verticalScrollBar().value() == 0
+    view.shutdown()
+
+
+def test_scroll_frame_interval_tracks_screen_refresh_rate(qtbot, monkeypatch) -> None:
+    view = ThumbnailView()
+    qtbot.addWidget(view)
+
+    class _FakeScreen:
+        def __init__(self, rate: float) -> None:
+            self._rate = rate
+
+        def refreshRate(self) -> float:
+            return self._rate
+
+    for rate, expected_ms in [
+        (60.0, 16),
+        (120.0, 8),
+        (144.0, 6),
+        (240.0, 4),
+        (360.0, 4),
+        (0.0, 16),
+    ]:
+        monkeypatch.setattr(view, "screen", lambda r=rate: _FakeScreen(r))
+        assert view._scroll_frame_interval_ms() == expected_ms
+
+    monkeypatch.setattr(view, "screen", lambda: None)
+    assert view._scroll_frame_interval_ms() == 16
     view.shutdown()
