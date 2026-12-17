@@ -706,6 +706,7 @@ class ThumbnailView(QListView):
         self.viewport().update()
 
     def shutdown(self) -> None:
+        self._first_layout_timer.stop()
         self._stop_scroll_animation()
         self._auto_scroll_timer.stop()
         self._loader.stop()
