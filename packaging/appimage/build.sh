@@ -7,10 +7,12 @@
 #
 # On a non-Ubuntu host, use a container:
 #   docker run --rm -v "$PWD:/src" -w /src ubuntu:22.04 bash -c '
-#     apt-get update && apt-get install -y python3-pip python3-venv file wget fuse &&
+#     apt-get update && apt-get install -y python3-pip python3-venv file curl fuse &&
 #     python3 -m venv .venv && . .venv/bin/activate &&
 #     pip install -e ".[dev]" && pyinstaller packaging/pyinstaller.spec --noconfirm &&
-#     wget -q https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -O /usr/local/bin/appimagetool &&
+#     curl -fsSL -o /usr/local/bin/appimagetool \
+#       https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage &&
+#     echo "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  /usr/local/bin/appimagetool" | sha256sum -c - &&
 #     chmod +x /usr/local/bin/appimagetool && bash packaging/appimage/build.sh'
 #
 # Usage (from the repository root, after PyInstaller has run):

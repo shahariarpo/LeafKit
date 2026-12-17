@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import errno
+import os
 from pathlib import Path
 
 import pytest
 
+from leafkit.core import fileio
 from leafkit.core.errors import InputFileError, OutputExistsError, SameFileError
 from leafkit.core.fileio import atomic_write, check_input_file, ensure_distinct
 
@@ -90,3 +93,54 @@ def test_ensure_distinct_rejects_same_path(tmp_path: Path) -> None:
 
     with pytest.raises(SameFileError):
         ensure_distinct(source, Path(str(source)))
+
+
+def test_destination_created_at_publish_is_not_clobbered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "out.pdf"
+    real_link = os.link
+
+    def competing_link(source: Path, target: Path, *args, **kwargs) -> Path:
+        Path(target).write_bytes(b"competing file")
+        return real_link(source, target, *args, **kwargs)
+
+    monkeypatch.setattr(fileio.os, "link", competing_link)
+
+    with pytest.raises(OutputExistsError):
+        atomic_write(output, lambda temp: temp.write_bytes(b"our output"))
+
+    assert output.read_bytes() == b"competing file"
+    assert list(tmp_path.iterdir()) == [output]
+
+
+def test_no_clobber_falls_back_when_hard_links_are_unsupported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "out.pdf"
+
+    def unsupported(source: Path, target: Path, *args, **kwargs) -> None:
+        raise OSError(errno.EOPNOTSUPP, "hard links unavailable")
+
+    monkeypatch.setattr(fileio.os, "link", unsupported)
+
+    atomic_write(output, lambda temp: temp.write_bytes(b"written exclusively"))
+
+    assert output.read_bytes() == b"written exclusively"
+    assert list(tmp_path.iterdir()) == [output]
+
+
+def test_failed_publish_leaves_no_temp_or_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "out.pdf"
+
+    def denied(source: Path, target: Path, *args, **kwargs) -> None:
+        raise OSError(errno.EACCES, "publish denied")
+
+    monkeypatch.setattr(fileio.os, "link", denied)
+
+    with pytest.raises(OSError):
+        atomic_write(output, lambda temp: temp.write_bytes(b"data"))
+
+    assert list(tmp_path.iterdir()) == []

@@ -75,12 +75,22 @@ The app never overwrites the source document you opened. Saves and tool outputs
 are written to temporary files first and moved into place atomically, and
 deleted pages only disappear from the copy you save.
 
+By default LeafKit refuses to replace an existing output; that check is
+enforced when the file is published, not only beforehand. If you enable
+overwriting, multi-file operations (Split and one-PDF-per-image) back up
+existing destinations first and restore them if a later write fails, while
+newly created files from the failed run are removed. This covers ordinary
+failures and cancellation, not crashes or power loss, so it is not
+crash-proof atomicity across several files. If cleanup itself fails, the error
+reports both the original failure and the cleanup failure.
+
 ## Viewing & Editing
 
 Open a PDF via `leafkit file.pdf`, **File > Open**, **File > Open Recent**, or
 drag-and-drop. Thumbnails render lazily in the background for pages near the
-viewport, so large documents stay responsive. Use the zoom slider or menu
-shortcuts to adjust thumbnail size.
+viewport, so large documents stay responsive. Mouse-wheel and trackpad scrolling
+are animated and pixel-based, so the grid glides instead of jumping row by row.
+Use the zoom slider or menu shortcuts to adjust thumbnail size.
 
 In the **Edit pages** tab, select pages to rotate left/right or delete, or drag
 a selection to reorder pages. Thumbnails update immediately, and nothing is
@@ -165,6 +175,15 @@ object streams, and downsamples eligible images (8-bit `FlateDecode` /
 If compression does not reduce the file size, LeafKit keeps the original bytes
 and reports no savings (0%).
 
+Image DPI is estimated from the page box (the usual full-page case), not from
+each image's placement matrix. This is conservative: an image drawn in a small
+region may be missed, but scaling never pushes either axis below the preset's
+target DPI. Full placement-aware DPI is deliberately deferred: pikepdf 10.18.4
+exposes image XObjects but no image-placement rectangle API, so deriving it
+would require parsing each page content stream and interpreting its
+transformation matrix. Until that is implemented and tested, no placement
+geometry is guessed.
+
 **Ghostscript is intentionally not bundled.** It is AGPL-licensed, which is
 incompatible with shipping this app, and adds packaging complexity.
 
@@ -228,6 +247,10 @@ In headless environments (no display server), run tests with:
 ```bash
 QT_QPA_PLATFORM=offscreen pytest
 ```
+
+CI runs lint and tests on Linux and Windows with Python 3.11 and 3.12 for every
+push and pull request (`.github/workflows/test.yml`). Packaging builds remain
+tag/manual-only in `.github/workflows/build.yml`.
 
 ## Performance
 
