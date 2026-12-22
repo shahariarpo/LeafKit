@@ -3,6 +3,9 @@
 A fast, fully offline desktop app to rotate, split, merge, compress, and create
 PDFs from images. No data ever leaves your computer.
 
+![LeafKit dark theme editor](docs/screenshots/editor-dark.png#width=400)
+![LeafKit light theme editor](docs/screenshots/editor-light.png#width=400)
+
 ## Features
 
 - **Page editor** — view a lazy-rendered thumbnail grid, select pages, rotate
@@ -22,6 +25,9 @@ PDFs from images. No data ever leaves your computer.
 - **Themes & preferences** — follow the system palette, light mode, or dark
   mode; configure default output folder and compression preset; reopen recent
   files.
+- **Sidebar navigation** — fixed-width left navigation panel with icons for
+  switching between Edit, Merge, Split, Compress, and Images to PDF tools;
+  horizontally scroll-locked to prevent sideways scrolling.
 
 ## Install
 
@@ -33,7 +39,7 @@ LeafKit requires Python 3.11 or newer. It runs on Linux, Windows, and macOS.
 git clone https://github.com/shahariarpo/LeafKit.git
 cd LeafKit
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+source .venv/bin/activate        # Windows: .venv\Scripts/activate
 pip install -e .
 ```
 
@@ -60,6 +66,7 @@ Build scripts live in `packaging/` and `.github/workflows/build.yml` produces:
   an Inno Setup installer (`dist/LeafKit-Setup-<version>.exe`).
 
 All packaged builds include the third-party `LICENSES` file.
+
 
 ## Privacy & Safety
 
@@ -92,6 +99,10 @@ viewport, so large documents stay responsive. Mouse-wheel and trackpad scrolling
 are animated and pixel-based, so the grid glides instead of jumping row by row.
 Use the zoom slider or menu shortcuts to adjust thumbnail size.
 
+The main window uses a **sidebar navigation** on the left and a stacked widget
+on the right; the sidebar is horizontally scroll-locked, so it never shows a
+horizontal scroll bar. Select a tool from the sidebar to switch its page area.
+
 In the **Edit pages** view, select pages to rotate left/right or delete, or drag
 a selection to reorder pages. Thumbnails update immediately, and nothing is
 written to disk until you save. Saving asks for confirmation before replacing
@@ -117,19 +128,24 @@ cancel.
 
 ## Tools
 
-The main window has five tabs: **Edit pages**, **Merge**, **Split**,
-**Compress**, and **Images to PDF**.
+The main window features a **sidebar navigation** on the left and a stacked
+page area on the right. The sidebar provides quick access to five tools; it is
+horizontally scroll-locked to prevent sideways scrolling (see screenshot above).
 
-- **Merge** combines PDFs in the order shown; add files, drag to reorder,
-  remove items, and inspect each file's page count before writing one output.
-- **Split** writes page ranges (`1-3, 5, 8-end`), chunks of N pages, or one
-  file per page. Range syntax is validated as you type against the document's
-  page count.
-- **Compress** applies a `Light`, `Balanced`, or `Strong` preset and reports
+![LeafKit dark theme sidebar](docs/screenshots/settings-dark.png#width=300)
+
+- **Edit pages** — view a lazy-rendered thumbnail grid, select pages, rotate
+  left/right, delete, and drag to reorder with full undo/redo.
+- **Merge** — combine multiple PDFs in order with drag-to-reorder and per-file
+  page counts.
+- **Split** — extract page ranges (`1-3, 5, 8-end`), split into chunks of N
+  pages, or write one file per page. Range syntax is validated as you type
+  against the document's page count.
+- **Compress** — apply a `Light`, `Balanced`, or `Strong` preset and report
   the before/after size and percentage saved.
-- **Images to PDF** adds files or a whole folder of images, or you can drag image
-  files/folders straight onto the list. It shows large 200x200 thumbnails and
-  sorts images naturally (`img2` before `img10`) until you drag to reorder; once
+- **Images to PDF** — add files or a whole folder of images, or drag image
+  files/folders straight onto the list. It shows large thumbnails and sorts
+  images naturally (`img2` before `img10`) until you drag to reorder; once
   reordered, that manual order is kept when more images are added.
   JPG/JPEG, PNG, WebP, BMP, and TIFF are supported. EXIF rotation is applied
   without re-encoding JPEGs (mirrored orientations are re-encoded), transparent
