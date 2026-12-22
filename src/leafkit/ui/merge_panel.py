@@ -46,8 +46,7 @@ class _FileList(QListWidget):
             paths = [
                 Path(url.toLocalFile())
                 for url in event.mimeData().urls()
-                if url.isLocalFile()
-                and Path(url.toLocalFile()).suffix.lower() == ".pdf"
+                if url.isLocalFile() and Path(url.toLocalFile()).suffix.lower() == ".pdf"
             ]
             event.acceptProposedAction()
             if paths:
