@@ -120,7 +120,8 @@ cancel.
 The main window has five tabs: **Edit pages**, **Merge**, **Split**,
 **Compress**, and **Images to PDF**.
 
-- **Merge** combines PDFs in the order shown; add files, drag to reorder,
+- **Merge** combines PDFs in the order shown; each file gets a first-page
+  thumbnail, add files, drag to reorder with a clearly marked drop position,
   remove items, and inspect each file's page count before writing one output.
 - **Split** writes page ranges (`1-3, 5, 8-end`), chunks of N pages, or one
   file per page. Range syntax is validated as you type against the document's

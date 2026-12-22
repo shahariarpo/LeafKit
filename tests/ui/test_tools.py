@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pikepdf
 import pytest
-from PySide6.QtCore import QUrl
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtCore import QMimeData, QPointF, QSize, Qt, QUrl
+from PySide6.QtGui import QDesktopServices, QDrag, QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from leafkit.core.errors import OperationCancelled
@@ -181,6 +181,118 @@ def test_merge_keeps_old_file_when_replace_is_declined(
     _wait_idle(qtbot, panel)
 
     assert target.read_bytes() == b"old"
+    panel.shutdown()
+
+
+def test_merge_items_get_first_page_thumbnails(qtbot, small_pdf: Path, varied_pdf: Path) -> None:
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+
+    file_list = panel.file_list
+
+    blocker = qtbot.waitSignal(panel._thumb_loader.preview, timeout=10_000)
+    panel.add_files([small_pdf, varied_pdf])
+
+    assert file_list.count() == 2
+    assert file_list.iconSize() == QSize(96, 124)
+    # Placeholders are in place immediately, before any background render completes.
+    before = [file_list.item(row).icon().cacheKey() for row in range(2)]
+    assert before[0] == before[1]
+    # Real first-page thumbnails arrive from the background loader.
+    blocker.wait()
+    qtbot.waitUntil(
+        lambda: all(file_list.item(row).icon().cacheKey() != before[row] for row in range(2)),
+        timeout=10_000,
+    )
+    assert file_list.item(0).text().endswith("5 pages")
+    assert file_list.item(1).text().endswith("3 pages")
+    panel.shutdown()
+
+
+def test_merge_does_not_crash_thumbnail_loader_on_bad_pdf(
+    qtbot, small_pdf: Path, tmp_path: Path
+) -> None:
+    bad = tmp_path / "bad.pdf"
+    bad.write_bytes(b"not a pdf")
+
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+
+    panel.add_files([small_pdf, bad])
+
+    file_list = panel.file_list
+    assert file_list.count() == 1
+    before = file_list.item(0).icon().cacheKey()
+    qtbot.waitUntil(lambda: file_list.item(0).icon().cacheKey() != before, timeout=10_000)
+    assert not panel._thumb_loader.isRunning()
+    panel.shutdown()
+
+
+def test_merge_drag_shows_drop_position(qtbot, small_pdf: Path, varied_pdf: Path) -> None:
+    panel = MergePanel()
+    qtbot.addWidget(panel)
+    panel.show()
+
+    panel.add_files([small_pdf, varied_pdf])
+    file_list = panel.file_list
+    file_list.doItemsLayout()
+
+    rect_first = file_list.visualRect(file_list.model().index(0))
+    rect_second = file_list.visualRect(file_list.model().index(1))
+
+    mime = QMimeData()
+    mime.setData("application/x-qabstractitemmodeldatalist", b"0")
+    drag = QDrag(file_list)
+    drag.setMimeData(mime)
+
+    # Drop between the two rows: bar must sit in the gap.
+    gap_y = (rect_first.bottom() + rect_second.top()) // 2
+    pos = QPointF(rect_first.center().x(), gap_y)
+    file_list.dragEnterEvent(
+        QDragEnterEvent(
+            pos,
+            Qt.DropAction.MoveAction,
+            mime,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+    )
+    file_list.dragMoveEvent(
+        QDragMoveEvent(
+            pos,
+            Qt.DropAction.MoveAction,
+            mime,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+    )
+
+    assert file_list._drop_indicator_rect is not None
+    bar = file_list._drop_indicator_rect
+    # The bar straddles the gap between the two rows.
+    assert bar.top() <= gap_y <= bar.bottom()
+    assert bar.left() == rect_first.left()
+    assert bar.width() == rect_first.width()
+
+    # Dragging over the top half of the first row marks insertion above it.
+    pos = QPointF(rect_first.center().x(), rect_first.top() + rect_first.height() / 4)
+    file_list.dragMoveEvent(
+        QDragMoveEvent(
+            pos,
+            Qt.DropAction.MoveAction,
+            mime,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+    )
+    assert file_list._drop_indicator_rect is not None
+    bar = file_list._drop_indicator_rect
+    assert bar.top() <= rect_first.top() <= bar.bottom()
+
+    file_list.dragLeaveEvent(QDragLeaveEvent())
+    assert file_list._drop_indicator_rect is None
     panel.shutdown()
 
 
