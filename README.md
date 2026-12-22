@@ -1,7 +1,7 @@
 # LeafKit
 
-A fast, fully offline desktop app to rotate, split, merge, and compress PDFs.
-No data ever leaves your computer.
+A fast, fully offline desktop app to rotate, split, merge, compress, and create
+PDFs from images. No data ever leaves your computer.
 
 ## Features
 
@@ -13,8 +13,12 @@ No data ever leaves your computer.
   pages, or write one file per page, with live range validation.
 - **Compress** — optimize PDF structure and downsample images with `Light`,
   `Balanced`, and `Strong` presets, reporting before/after sizes.
-- **Background jobs** — Merge, Split, and Compress run off the UI thread with
-  progress reporting, cancellation, and atomic cleanup of temporary files.
+- **Images to PDF** — batch-convert JPG, PNG, WebP, BMP, and TIFF images into
+  one PDF or one PDF per image, with drag-and-drop ordering, large previews,
+  EXIF orientation, alpha flattening, page size, margin, and fit options.
+- **Background jobs** — Merge, Split, Compress, and Images to PDF run off the
+  UI thread with progress reporting, cancellation, and atomic cleanup of
+  temporary files.
 - **Themes & preferences** — follow the system palette, light mode, or dark
   mode; configure default output folder and compression preset; reopen recent
   files.
@@ -71,14 +75,24 @@ The app never overwrites the source document you opened. Saves and tool outputs
 are written to temporary files first and moved into place atomically, and
 deleted pages only disappear from the copy you save.
 
+By default LeafKit refuses to replace an existing output; that check is
+enforced when the file is published, not only beforehand. If you enable
+overwriting, multi-file operations (Split and one-PDF-per-image) back up
+existing destinations first and restore them if a later write fails, while
+newly created files from the failed run are removed. This covers ordinary
+failures and cancellation, not crashes or power loss, so it is not
+crash-proof atomicity across several files. If cleanup itself fails, the error
+reports both the original failure and the cleanup failure.
+
 ## Viewing & Editing
 
 Open a PDF via `leafkit file.pdf`, **File > Open**, **File > Open Recent**, or
 drag-and-drop. Thumbnails render lazily in the background for pages near the
-viewport, so large documents stay responsive. Use the zoom slider or menu
-shortcuts to adjust thumbnail size.
+viewport, so large documents stay responsive. Mouse-wheel and trackpad scrolling
+are animated and pixel-based, so the grid glides instead of jumping row by row.
+Use the zoom slider or menu shortcuts to adjust thumbnail size.
 
-In the **Edit pages** tab, select pages to rotate left/right or delete, or drag
+In the **Edit pages** view, select pages to rotate left/right or delete, or drag
 a selection to reorder pages. Thumbnails update immediately, and nothing is
 written to disk until you save. Saving asks for confirmation before replacing
 an existing target, and closing with unsaved edits prompts to save, discard, or
@@ -103,20 +117,33 @@ cancel.
 
 ## Tools
 
-The main window has four tabs: **Edit pages**, **Merge**, **Split**, and
-**Compress**.
+The main window has five tabs: **Edit pages**, **Merge**, **Split**,
+**Compress**, and **Images to PDF**.
 
-- **Merge** combines PDFs in the order shown; add files, drag to reorder,
+- **Merge** combines PDFs in the order shown; each file gets a first-page
+  thumbnail, add files, drag to reorder with a clearly marked drop position,
   remove items, and inspect each file's page count before writing one output.
 - **Split** writes page ranges (`1-3, 5, 8-end`), chunks of N pages, or one
   file per page. Range syntax is validated as you type against the document's
   page count.
 - **Compress** applies a `Light`, `Balanced`, or `Strong` preset and reports
   the before/after size and percentage saved.
+- **Images to PDF** adds files or a whole folder of images, or you can drag image
+  files/folders straight onto the list. It shows large 200x200 thumbnails and
+  sorts images naturally (`img2` before `img10`) until you drag to reorder; once
+  reordered, that manual order is kept when more images are added.
+  JPG/JPEG, PNG, WebP, BMP, and TIFF are supported. EXIF rotation is applied
+  without re-encoding JPEGs (mirrored orientations are re-encoded), transparent
+  images are flattened onto white, and you can choose Fit to image, A4, or
+  Letter pages with portrait/landscape/auto orientation, margins, and
+  fit/fill/stretch. Output is one combined PDF or one PDF per image. Corrupt
+  files are skipped and listed with reasons; if every image fails, the job
+  stops with a clear error.
 
 Every tool runs in a background thread with a progress bar and a **Cancel**
-button. Cancelling a split removes every temporary file and leaves no partial
-output; other tools only write their final output once processing completes.
+button. Cancelling a split or an images-to-PDF batch removes every temporary file and
+leaves no partial output; other tools only write their final output once
+processing completes.
 When a job finishes, **Open folder** opens the output location. Only one tool
 job can run at a time.
 
@@ -149,6 +176,15 @@ object streams, and downsamples eligible images (8-bit `FlateDecode` /
 If compression does not reduce the file size, LeafKit keeps the original bytes
 and reports no savings (0%).
 
+Image DPI is estimated from the page box (the usual full-page case), not from
+each image's placement matrix. This is conservative: an image drawn in a small
+region may be missed, but scaling never pushes either axis below the preset's
+target DPI. Full placement-aware DPI is deliberately deferred: pikepdf 10.18.4
+exposes image XObjects but no image-placement rectangle API, so deriving it
+would require parsing each page content stream and interpreting its
+transformation matrix. Until that is implemented and tested, no placement
+geometry is guessed.
+
 **Ghostscript is intentionally not bundled.** It is AGPL-licensed, which is
 incompatible with shipping this app, and adds packaging complexity.
 
@@ -157,7 +193,7 @@ incompatible with shipping this app, and adds packaging complexity.
 ```text
 src/leafkit/
   app.py          Entry point
-  core/           UI-free PDF engine (merge, split, rotate, compress, render, ranges, file I/O)
+  core/           UI-free PDF engine (merge, split, rotate, compress, images, render, ranges, file I/O)
   ui/             PySide6 main window, thumbnail view, tool panels, workers, settings, theme
 tests/
   core/           Core engine and architecture tests
@@ -181,6 +217,7 @@ Pinned runtime dependencies from `pyproject.toml`:
 | pikepdf | `10.18.4` | MPL-2.0 |
 | pypdfium2 | `5.15.2` | BSD-3-Clause / Apache-2.0 |
 | Pillow | `13.0.0` | HPND (permissive) |
+| img2pdf | `0.6.3` | LGPL-3.0 |
 
 ## Development
 
@@ -211,6 +248,10 @@ In headless environments (no display server), run tests with:
 ```bash
 QT_QPA_PLATFORM=offscreen pytest
 ```
+
+CI runs lint and tests on Linux and Windows with Python 3.11 and 3.12 for every
+push and pull request (`.github/workflows/test.yml`). Packaging builds remain
+tag/manual-only in `.github/workflows/build.yml`.
 
 ## Performance
 

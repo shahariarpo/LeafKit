@@ -6,6 +6,8 @@ need to inspect ``pikepdf`` exceptions directly.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 
 class LeafKitError(Exception):
     """Base class for every error raised by LeafKit's core."""
@@ -55,5 +57,36 @@ class OutputExistsError(OutputError):
     """The output path already exists and overwriting was not requested."""
 
 
+class CommitRollbackError(OutputError):
+    """A multi-file commit failed, and restoring or cleaning up also failed."""
+
+    def __init__(
+        self,
+        commit_error: BaseException | None,
+        rollback_errors: Sequence[BaseException],
+    ) -> None:
+        messages = []
+        if commit_error is not None:
+            messages.append(f"Could not write all outputs: {commit_error}")
+        if rollback_errors:
+            details = "; ".join(str(error) for error in rollback_errors)
+            messages.append(f"Cleanup also failed: {details}")
+        super().__init__(" ".join(messages) or "Output cleanup failed.")
+        self.commit_error = commit_error
+        self.rollback_errors = tuple(rollback_errors)
+
+
 class SameFileError(OutputError):
     """The output path refers to the same file as an input path."""
+
+
+class ImageInputError(LeafKitError):
+    """The image batch cannot be started or no image could be converted."""
+
+
+class CorruptImageError(ImageInputError):
+    """An input is not a readable image."""
+
+
+class ImageOptionError(ImageInputError):
+    """An image conversion option is invalid."""

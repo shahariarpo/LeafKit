@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from leafkit.core.compress import CompressionPreset, compress
 from leafkit.core.engine import merge, page_count, split
+from leafkit.core.images import images_to_pdf
 from leafkit.ui.icon import app_icon
 from leafkit.ui.main_window import MainWindow
 from leafkit.ui.settings import Settings, Theme
@@ -141,7 +142,19 @@ def _exercise_tools(work: Path) -> None:
     result = compress(merged, work / "compressed.pdf", CompressionPreset.LIGHT)
     _check(result.output.is_file(), "compress produced no file")
     _check(page_count(result.output) == 5, "compress changed the page count")
-    print("tools: merge, split, compress                              ok")
+
+    from PIL import Image
+
+    first_image = work / "color.jpg"
+    second_image = work / "alpha.png"
+    bad_image = work / "broken.jpg"
+    Image.new("RGB", (40, 20), "red").save(first_image)
+    Image.new("RGBA", (40, 20), (0, 255, 0, 128)).save(second_image)
+    bad_image.write_bytes(b"not an image")
+    converted = images_to_pdf([first_image, second_image, bad_image], work / "images.pdf")
+    _check(page_count(converted.outputs[0]) == 2, "image conversion produced the wrong page count")
+    _check(len(converted.failed) == 1, "a corrupt image did not get reported")
+    print("tools: merge, split, compress, images to PDF               ok")
 
 
 def run_self_test(app: QApplication) -> int:

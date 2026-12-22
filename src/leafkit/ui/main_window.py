@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import (
     QAction,
     QDragEnterEvent,
     QDropEvent,
+    QIcon,
     QKeySequence,
+    QPalette,
     QUndoCommand,
     QUndoStack,
 )
@@ -17,12 +19,16 @@ from PySide6.QtWidgets import (
     QApplication,
     QDialog,
     QFileDialog,
+    QFrame,
+    QHBoxLayout,
     QLabel,
+    QListWidget,
+    QListWidgetItem,
     QMainWindow,
     QMessageBox,
     QSizePolicy,
     QSlider,
-    QTabWidget,
+    QStackedWidget,
     QWidget,
 )
 
@@ -30,7 +36,8 @@ from leafkit.core.errors import LeafKitError, OutputExistsError
 from leafkit.core.pagedoc import PagePlan
 from leafkit.ui.compress_panel import CompressPanel
 from leafkit.ui.dialogs import SettingsDialog
-from leafkit.ui.icon import app_icon
+from leafkit.ui.icon import app_icon, themed_icon
+from leafkit.ui.images_panel import ImagesPanel
 from leafkit.ui.merge_panel import MergePanel
 from leafkit.ui.settings import Settings
 from leafkit.ui.split_panel import SplitPanel
@@ -45,6 +52,30 @@ from leafkit.ui.thumbnail_view import (
 )
 
 ZOOM_STEP = 20
+
+# Sidebar entries in display order: (label, icon name). Icons live in
+# ui/assets/nav-<name>.svg and are tinted with the active theme's text color.
+NAV_ITEMS: tuple[tuple[str, str], ...] = (
+    ("Edit pages", "edit"),
+    ("Merge", "merge"),
+    ("Split", "split"),
+    ("Compress", "compress"),
+    ("Images to PDF", "images"),
+)
+
+SIDEBAR_WIDTH = 200
+
+
+def _nav_icon(name: str, color: str | None = None) -> QIcon:
+    """A navigation icon tinted with the window text color (or a given color)."""
+    if color is not None:
+        return themed_icon(name, color)
+    # QPalette's default-constructed color is valid but arbitrary, so read
+    # the real palette from the running application when there is one.
+    app = QApplication.instance()
+    if app is not None:
+        return themed_icon(name, app.palette().color(QPalette.ColorRole.Text).name())
+    return themed_icon(name, "#1d2733")
 
 
 class _PlanEdit(QUndoCommand):
@@ -93,13 +124,47 @@ class MainWindow(QMainWindow):
         self.merge_panel = MergePanel(self.settings, self)
         self.split_panel = SplitPanel(self.settings, self)
         self.compress_panel = CompressPanel(self.settings, self)
-        self.tools = (self.merge_panel, self.split_panel, self.compress_panel)
-        self.tabs = QTabWidget(self)
-        self.tabs.addTab(self.view, "Edit pages")
-        self.tabs.addTab(self.merge_panel, "Merge")
-        self.tabs.addTab(self.split_panel, "Split")
-        self.tabs.addTab(self.compress_panel, "Compress")
-        self.setCentralWidget(self.tabs)
+        self.images_panel = ImagesPanel(self.settings, self)
+        self.tools = (
+            self.merge_panel,
+            self.split_panel,
+            self.compress_panel,
+            self.images_panel,
+        )
+
+        # Navigation: a list of tool names on the left, screens on the right.
+        # The list is the single source of truth; the stack follows it.
+        self.sidebar = QListWidget(self)
+        self.sidebar.setObjectName("sidebar")
+        for label, icon_name in NAV_ITEMS:
+            item = QListWidgetItem(label)
+            item.setSizeHint(QSize(SIDEBAR_WIDTH, 44))
+            item.setIcon(_nav_icon(icon_name))
+            self.sidebar.addItem(item)
+        self.sidebar.setCurrentRow(0)
+        self.sidebar.setFrameShape(QFrame.Shape.NoFrame)
+        self.sidebar.setTextElideMode(Qt.TextElideMode.ElideNone)
+        self.sidebar.setFixedWidth(SIDEBAR_WIDTH)
+        self.sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
+        self.pages = QStackedWidget(self)
+        self.pages.addWidget(self.view)
+        self.pages.addWidget(self.merge_panel)
+        self.pages.addWidget(self.split_panel)
+        self.pages.addWidget(self.compress_panel)
+        self.pages.addWidget(self.images_panel)
+
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        body.addWidget(self.sidebar)
+        body.addWidget(self.pages, 1)
+        centre = QWidget(self)
+        centre.setLayout(body)
+        self.setCentralWidget(centre)
+
+        self.sidebar.currentRowChanged.connect(self._nav_changed)
+        self.pages.currentChanged.connect(self._page_changed)
         self.view.files_dropped.connect(lambda name: self.open_pdf(Path(name)))
         self.view.pages_dropped.connect(self.move_selected_to)
         self.view.selectionModel().selectionChanged.connect(self._update_state)
@@ -108,10 +173,35 @@ class MainWindow(QMainWindow):
         self._build_menus()
         self._build_toolbar()
         self._build_status_bar()
-        self.tabs.currentChanged.connect(self._tab_changed)
         self._update_state()
 
     # -- construction --------------------------------------------------
+
+    def _nav_changed(self, row: int) -> None:
+        """Follow the sidebar selection into the page stack."""
+        if 0 <= row < self.pages.count():
+            self.pages.setCurrentIndex(row)
+
+    def _page_changed(self, index: int) -> None:
+        """Sync the sidebar highlight and status bar with the shown page."""
+        if self.sidebar.currentRow() != index:
+            # Setting the row re-enters _nav_changed, which targets the page
+            # already shown, so the stack emits nothing and recursion stops.
+            self.sidebar.setCurrentRow(index)
+        self._tab_changed(index)
+
+    def changeEvent(self, event) -> None:
+        """Re-tint the sidebar icons when the palette changes (light/dark/system)."""
+        if event.type() == QEvent.Type.PaletteChange:
+            self._retint_sidebar()
+        super().changeEvent(event)
+
+    def _retint_sidebar(self) -> None:
+        color = self.palette().color(QPalette.ColorRole.WindowText).name()
+        for row, (_label, icon_name) in enumerate(NAV_ITEMS):
+            item = self.sidebar.item(row)
+            if item is not None:
+                item.setIcon(_nav_icon(icon_name, color))
 
     def _build_actions(self) -> None:
         self.open_action = QAction("&Open…", self)
@@ -274,7 +364,7 @@ class MainWindow(QMainWindow):
         self._last_saved = None
         self._undo.clear()
         self.view.set_plan(plan)
-        self.tabs.setCurrentWidget(self.view)
+        self.pages.setCurrentWidget(self.view)
         self._remember_recent(path)
         self._update_state()
         self.statusBar().showMessage(f"Opened {path.name}", 4000)
@@ -403,16 +493,20 @@ class MainWindow(QMainWindow):
     def move_selected_to(self, target: int) -> None:
         """Reorder the selected rows before ``target`` (drop position)."""
         if self._plan is None:
+            self.view.snap_back()
             return
         rows = self.view.selected_rows()
         if not rows:
+            self.view.snap_back()
             return
         try:
             edited = self._plan.moved(rows, target)
         except LeafKitError as exc:
+            self.view.snap_back(rows)
             QMessageBox.information(self, "Cannot move pages", str(exc))
             return
         if edited is self._plan:
+            self.view.snap_back(rows)
             return
         self._push(edited, "Reorder pages")
         start = target - sum(1 for row in rows if row < target)
@@ -428,7 +522,7 @@ class MainWindow(QMainWindow):
     def _apply_plan(self, plan: PagePlan) -> None:
         selected = self.view.selected_rows()
         self._plan = plan
-        self.view.set_plan(plan)
+        self.view.update_plan(plan)
         self.view.select_rows(selected)
         self._update_state()
 
@@ -445,7 +539,7 @@ class MainWindow(QMainWindow):
         selection = self.view.selected_rows()
         has_selection = has_document and bool(selection)
 
-        on_editor = self.tabs.currentWidget() is self.view
+        on_editor = self.pages.currentWidget() is self.view
         self.save_action.setEnabled(has_document and self.is_dirty)
         self.save_as_action.setEnabled(has_document)
         self.rotate_left_action.setEnabled(has_selection and on_editor)
@@ -471,7 +565,7 @@ class MainWindow(QMainWindow):
         self._page_label.setText(counts)
 
     def _tab_changed(self, index: int) -> None:
-        if self.tabs.widget(index) is self.view:
+        if self.pages.widget(index) is self.view:
             self._page_label.setVisible(True)
             if self._plan is None:
                 self.statusBar().showMessage(EMPTY_STATE_TITLE)

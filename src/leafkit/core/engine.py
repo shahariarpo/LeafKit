@@ -26,9 +26,9 @@ from leafkit.core.errors import (
 from leafkit.core.fileio import (
     atomic_write,
     check_input_file,
+    commit_staged_outputs,
     ensure_distinct,
     ensure_output_available,
-    fsync_directory,
     fsync_file,
 )
 from leafkit.core.progress import (
@@ -107,11 +107,14 @@ def split(
             (page_range, output_dir / f"{source.stem}_p{page_range.label}.pdf")
             for page_range in parsed
         ]
+        # Generated names must never resolve back to the source, even when
+        # overwrite is enabled or the output directory contains symlinks.
+        for _, target in targets:
+            ensure_distinct(source, target)
         _ensure_unique_targets(targets)
         _ensure_targets_available(targets, overwrite)
 
         staged: list[tuple[Path, Path]] = []
-        placed: list[Path] = []
         try:
             total = len(targets)
             report(progress, 0, total)
@@ -127,18 +130,13 @@ def split(
 
             check_cancelled(cancelled)
             _ensure_targets_available(targets, overwrite)
-            for temp, target in staged:
-                os.replace(temp, target)
-                placed.append(target)
+            commit_staged_outputs(staged, overwrite=overwrite)
             staged.clear()
         except BaseException:
             for temp, _ in staged:
                 temp.unlink(missing_ok=True)
-            for target in placed:
-                target.unlink(missing_ok=True)
             raise
 
-        fsync_directory(output_dir)
     return [target for _, target in targets]
 
 

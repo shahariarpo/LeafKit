@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "leafkit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Fast, fully offline desktop PDF toolkit"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,8 +12,10 @@ dependencies = [
     "PySide6==6.12.1",
     "pikepdf==10.18.4",
     "pypdfium2==5.15.2",
-    # Image downsampling for compression presets. License: HPND (permissive).
+    # Image downsampling for compression and image-to-PDF conversion. License: HPND (permissive).
     "Pillow==13.0.0",
+    # Lossless image-to-PDF embedding. License: LGPL-3.0; no network calls.
+    "img2pdf==0.6.3",
 ]
 
 [project.optional-dependencies]

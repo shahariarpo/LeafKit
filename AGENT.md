@@ -107,6 +107,13 @@ No UI yet. Pure functions with tests.
 
 **Definition of Done:** all core functions pass tests, including encrypted and corrupt input, and a deliberate failure mid-write leaves no partial output file.
 
+> Safety note: multi-output operations (Split and one-PDF-per-image) back up
+> pre-existing destinations before commit and restore them after a failed
+> commit; newly created outputs are removed. This is exception-safe, not
+> crash-proof across several files. `atomic_write()` enforces the no-clobber
+> rule at publish time, so `overwrite=False` also closes the
+> check-then-replace race.
+
 ---
 
 ### Phase 2 — Core Engine: Compression
@@ -133,6 +140,7 @@ No UI yet. Pure functions with tests.
 - [x] Placeholder thumbnail while loading; rendering done in a worker thread
 - [x] Multi-select (click, Ctrl+click, Shift+click, select all)
 - [x] Zoom slider for thumbnail size
+- [x] Animated, pixel-based wheel scrolling in the thumbnail grid
 - [x] Test with a 500-page PDF: scrolling stays smooth and memory stays flat
 
 **Definition of Done:** open a large PDF and scroll through every page with no UI freezes.
@@ -208,6 +216,47 @@ now show a clear error explaining that they are password-protected.
 **Definition of Done:** two tested, installable builds that work with the network disabled.
 
 > Phase 7 note: `dist/LeafKit/LeafKit --self-test` passed in the offline sandbox (`bwrap --unshare-net` is blocked inside nested sandboxes, so `packaging/verify-offline.sh` should also be run on a host or CI runner). `packaging/windows/leafkit.iss`, `LICENSES` bundling, and `RELEASE_NOTES.md` are ready; creating the final AppImage (Ubuntu 22.04) and Windows installer (`.github/workflows/build.yml`), testing on clean machines with no Python installed, and creating/pushing the `v0.1.0` git tag remain.
+
+### New Features
+
+These ideas stay in the backlog until Phase 7 is closed out and an item is promoted
+to a numbered phase with its own Definition of Done. Feature 1 is implemented on
+`dev` but remains unpromoted until the Phase 7 release boxes are closed out. The
+decisions below were agreed during the audit; keep them when the item is revisited.
+
+---
+
+#### Feature 1: Images to PDF (Batch)
+
+**Libraries:** `img2pdf` (0.6.3 at audit time, LGPL-3.0; embeds JPEGs without
+re-encoding, so it is fast and lossless) and the already-pinned `Pillow` 13.0.0
+(other formats, EXIF decoding, and previews). Neither makes network calls; no new
+network-dependent dependency is allowed (section 3, rule 4).
+
+- [x] Core: `images_to_pdf(inputs: list[Path], output: Path | None, options: ImageOptions)` in `core/images.py`, returning a typed `ImageConversionResult(outputs: list[Path], failed: list[ImageFailure])`. `output` is the file for combined mode; per-image mode takes an output folder/template through `options` and returns every written path. Add `ImageInputError` / `CorruptImageError` to `core/errors.py` instead of leaking img2pdf or Pillow exceptions.
+- [x] Supported inputs: JPG/JPEG, PNG, WebP, and BMP/TIFF if Pillow reads them
+- [x] Respect EXIF orientation: apply 90/180/270 turns as PDF page rotation so JPEGs stay lossless; re-encode only mirrored orientations (2, 4, 5, 7) through Pillow; treat invalid orientation `0` as "no orientation" (`img2pdf.Rotation.ifvalid`)
+- [x] Flatten transparent images (PNG with alpha) onto a white background, since img2pdf rejects alpha channels
+- [x] Page size options: **Fit to image** (default), A4, Letter, with portrait, landscape, or auto (page orientation chosen from the image's aspect ratio)
+- [x] Margin option and fit mode when a fixed page size is chosen: fit = letterbox, fill = crop overflow, stretch = distort to the page box
+- [x] Output mode: one combined PDF (default), or one PDF per image named `<image stem>.pdf` in the chosen folder; collisions use the existing confirm-before-overwrite flow
+- [x] Natural filename sorting (`img2` before `img10`, case-insensitive with numeric chunks) as the default order; once the user drags to reorder, keep the manual order when more files are added
+- [x] Skip corrupt or unreadable images and report each path and reason in `ImageConversionResult.failed` instead of aborting the batch; fail only if every input was skipped
+- [x] UI screen: add files or a whole folder, drag-and-drop reorder, remove, thumbnail preview, options panel, progress bar with Cancel
+- [x] Decode previews with Pillow, convert to PNG bytes, and load them with `QPixmap.loadFromData` — the Qt JPEG/TIFF/WebP image plugins are excluded from packaged builds (see `packaging/pyinstaller.spec`); render previews lazily, one image at a time
+- [x] Run in a background worker via `JobPanel` / `JobWorker`; stream into staged temp files (`outputstream` or per-image PDFs merged with pikepdf) so a 500-image batch does not exhaust memory; cancellation removes all staged files and leaves no partial output
+- [x] Tests: mixed formats, a rotated EXIF photo, a mirrored EXIF photo, a PNG with transparency, a corrupt file, natural sorting (including leading zeros), fixed page sizes/margins/fit modes, per-image output and collisions, cancel cleanup, 100+ images, and a pypdfium2 render check that the PDF opens in a third-party viewer
+
+**Integration work (done):** pinned and documented `img2pdf` in
+`pyproject.toml`; extended the exact dependency set in
+`tests/core/test_architecture.py`; added it to the dependency table in `README.md`
+and to `LICENSES` (the LGPL-3.0 text is already included); and extended
+`src/leafkit/selftest.py` so packaged builds exercise the feature, since Windows
+CI skips pytest.
+
+**Definition of Done:** a folder of mixed images becomes a correctly ordered, correctly oriented PDF that opens in an external viewer, skipped files are listed with reasons, and one bad file does not break the batch.
+
+---
 
 ## 5. Risks and Decisions
 
