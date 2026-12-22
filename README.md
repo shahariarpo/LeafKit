@@ -3,9 +3,6 @@
 A fast, fully offline desktop app to rotate, split, merge, compress, and create
 PDFs from images. No data ever leaves your computer.
 
-![LeafKit dark theme editor](docs/screenshots/editor-dark.png#width=400)
-![LeafKit light theme editor](docs/screenshots/editor-light.png#width=400)
-
 ## Features
 
 - **Page editor** — view a lazy-rendered thumbnail grid, select pages, rotate
@@ -130,9 +127,7 @@ cancel.
 
 The main window features a **sidebar navigation** on the left and a stacked
 page area on the right. The sidebar provides quick access to five tools; it is
-horizontally scroll-locked to prevent sideways scrolling (see screenshot above).
-
-![LeafKit dark theme sidebar](docs/screenshots/settings-dark.png#width=300)
+horizontally scroll-locked to prevent sideways scrolling.
 
 - **Edit pages** — view a lazy-rendered thumbnail grid, select pages, rotate
   left/right, delete, and drag to reorder with full undo/redo.
