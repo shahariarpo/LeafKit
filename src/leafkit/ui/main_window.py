@@ -203,7 +203,6 @@ class MainWindow(QMainWindow):
             if item is not None:
                 item.setIcon(_nav_icon(icon_name, color))
 
-
     def _build_actions(self) -> None:
         self.open_action = QAction("&Open…", self)
         self.open_action.setShortcut(QKeySequence.StandardKey.Open)
