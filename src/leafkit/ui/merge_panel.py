@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
@@ -23,6 +24,38 @@ from leafkit.ui.settings import Settings
 from leafkit.ui.widgets import PDF_FILTER, PathPicker, preferred_output_folder
 
 
+class _FileList(QListWidget):
+    """PDF list that accepts external file drops and reports dropped paths."""
+
+    files_dropped = Signal(list)
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        if event.mimeData().hasUrls():
+            paths = [
+                Path(url.toLocalFile())
+                for url in event.mimeData().urls()
+                if url.isLocalFile()
+                and Path(url.toLocalFile()).suffix.lower() == ".pdf"
+            ]
+            event.acceptProposedAction()
+            if paths:
+                self.files_dropped.emit(paths)
+            return
+        super().dropEvent(event)
+
+
 class MergePanel(JobPanel):
     """List of input PDFs (drag to reorder) plus an output path."""
 
@@ -30,12 +63,13 @@ class MergePanel(JobPanel):
         super().__init__(parent)
         self._settings = settings if settings is not None else Settings()
         self._layout.addWidget(QLabel("PDFs to merge, in order (drag to reorder):"))
-        self.file_list = QListWidget()
+        self.file_list = _FileList()
         self.file_list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.file_list.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.file_list.setMinimumHeight(180)
         self.file_list.model().rowsMoved.connect(lambda *args: self._refresh_run_enabled())
+        self.file_list.files_dropped.connect(self.add_files)
         self._layout.addWidget(self.file_list, 1)
 
         buttons = QHBoxLayout()
