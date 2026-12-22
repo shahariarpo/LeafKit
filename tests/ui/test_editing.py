@@ -339,7 +339,7 @@ def test_dropping_a_pdf_anywhere_on_the_window_opens_it(
     qtbot, small_pdf: Path, varied_pdf: Path
 ) -> None:
     window = _open(qtbot, small_pdf)
-    window.tabs.setCurrentWidget(window.merge_panel)
+    window.pages.setCurrentWidget(window.merge_panel)
     mime = QMimeData()
     mime.setUrls([QUrl.fromLocalFile(str(varied_pdf))])
 
@@ -350,7 +350,7 @@ def test_dropping_a_pdf_anywhere_on_the_window_opens_it(
 
     assert window.plan is not None
     assert window.plan.source == varied_pdf
-    assert window.tabs.currentWidget() is window.view
+    assert window.pages.currentWidget() is window.view
 
 
 def test_pages_dropped_signal_reorders(qtbot, small_pdf: Path) -> None:

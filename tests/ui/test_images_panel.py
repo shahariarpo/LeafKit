@@ -274,6 +274,7 @@ def test_main_window_exposes_the_images_tab(qtbot) -> None:
     qtbot.addWidget(window)
     window.show()
 
-    assert "Images to PDF" in [window.tabs.tabText(index) for index in range(window.tabs.count())]
+    labels = [window.sidebar.item(index).text() for index in range(window.sidebar.count())]
+    assert "Images to PDF" in labels
     assert window.images_panel in window.tools
     window.close()

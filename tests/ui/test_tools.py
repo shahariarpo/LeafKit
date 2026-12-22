@@ -402,13 +402,13 @@ def test_tool_tabs_disable_editor_actions(qtbot, small_pdf: Path) -> None:
     assert window.rotate_right_action.isEnabled()
     assert window._page_label.isVisible()
 
-    window.tabs.setCurrentWidget(window.merge_panel)
+    window.sidebar.setCurrentRow(1)
 
     assert not window._page_label.isVisible()
     assert not window.rotate_right_action.isEnabled()
     assert not window.delete_action.isEnabled()
 
-    window.tabs.setCurrentWidget(window.view)
+    window.sidebar.setCurrentRow(0)
 
     assert window._page_label.isVisible()
     assert window.rotate_right_action.isEnabled()

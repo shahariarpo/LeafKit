@@ -87,30 +87,31 @@ QToolButton:disabled {
     color: %MUTED%;
 }
 
-QTabWidget::pane {
+QStackedWidget {
     background-color: %BASE%;
-    border: 1px solid %BORDER%;
-    border-radius: 8px;
-    top: -1px;
 }
 
-QTabBar::tab {
-    background: transparent;
+QListWidget#sidebar {
+    background-color: %WINDOW%;
+    border: none;
+    border-right: 1px solid %BORDER%;
+    padding: 8px;
+    outline: none;
+}
+
+QListWidget#sidebar::item {
     color: %MUTED%;
-    padding: 8px 18px;
-    margin: 4px 4px 0 0;
-    border-top-left-radius: 8px;
-    border-top-right-radius: 8px;
+    border-radius: 6px;
+    padding: 9px 10px;
+    margin: 1px 2px;
 }
 
-QTabBar::tab:selected {
-    background-color: %BASE%;
-    color: %TEXT%;
-    border: 1px solid %BORDER%;
-    border-bottom-color: %BASE%;
+QListWidget#sidebar::item:selected {
+    background-color: %SELECTION%;
+    color: %SELECTION_TEXT%;
 }
 
-QTabBar::tab:hover:!selected {
+QListWidget#sidebar::item:hover:!selected {
     background-color: %ALT%;
     color: %TEXT%;
 }

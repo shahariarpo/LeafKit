@@ -92,7 +92,7 @@ viewport, so large documents stay responsive. Mouse-wheel and trackpad scrolling
 are animated and pixel-based, so the grid glides instead of jumping row by row.
 Use the zoom slider or menu shortcuts to adjust thumbnail size.
 
-In the **Edit pages** tab, select pages to rotate left/right or delete, or drag
+In the **Edit pages** view, select pages to rotate left/right or delete, or drag
 a selection to reorder pages. Thumbnails update immediately, and nothing is
 written to disk until you save. Saving asks for confirmation before replacing
 an existing target, and closing with unsaved edits prompts to save, discard, or
