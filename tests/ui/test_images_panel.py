@@ -247,6 +247,10 @@ def test_cancel_stops_the_batch_and_reenables_the_form(
             if cancelled():
                 raise OperationCancelled("Stopped.")
             time.sleep(0.05)
+            # Re-check after the sleep: cancel may have been clicked while
+            # sleeping, so catch it before reporting progress for this step.
+            if cancelled():
+                raise OperationCancelled("Stopped.")
             progress(step, len(inputs))
         raise AssertionError("the batch was not cancelled")
 
