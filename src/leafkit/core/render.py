@@ -11,6 +11,7 @@ accounts for the page's intrinsic rotation in ``get_size()``.
 from __future__ import annotations
 
 import io
+import threading
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +27,10 @@ from leafkit.core.errors import (
 from leafkit.core.fileio import check_input_file
 
 VALID_ROTATIONS = (0, 90, 180, 270)
+
+# PDFium is not thread-safe; serialize all document/render operations across
+# background thumbnail loaders (Edit pages, Split, Merge).
+_PDFIUM_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -52,27 +57,30 @@ def render_page_png(
     if rotation not in VALID_ROTATIONS:
         raise ValueError(f"rotation must be one of {VALID_ROTATIONS}, got {rotation}")
 
-    document = _open_document(source)
-    try:
-        count = len(document)
-        if page_index < 0 or page_index >= count:
-            raise PageOutOfBoundsError(
-                f"Page {page_index + 1} is out of range: the document has {count} pages."
-            )
-        page = document[page_index]
-        page_width, page_height = page.get_size()
-        effective_width = page_height if rotation in (90, 270) else page_width
-        if effective_width <= 0 or page_height <= 0:
-            raise CorruptPdfError(f"{source.name} has a page with no size.")
+    with _PDFIUM_LOCK:
+        document = _open_document(source)
         try:
-            bitmap = page.render(scale=width / effective_width, rotation=rotation)
-        except pdfium.PdfiumError as exc:
-            raise CorruptPdfError(f"{source.name} could not render page {page_index + 1}.") from exc
-        buffer = io.BytesIO()
-        bitmap.to_pil().save(buffer, format="PNG")
-        return buffer.getvalue()
-    finally:
-        document.close()
+            count = len(document)
+            if page_index < 0 or page_index >= count:
+                raise PageOutOfBoundsError(
+                    f"Page {page_index + 1} is out of range: the document has {count} pages."
+                )
+            page = document[page_index]
+            page_width, page_height = page.get_size()
+            effective_width = page_height if rotation in (90, 270) else page_width
+            if effective_width <= 0 or page_height <= 0:
+                raise CorruptPdfError(f"{source.name} has a page with no size.")
+            try:
+                bitmap = page.render(scale=width / effective_width, rotation=rotation)
+            except pdfium.PdfiumError as exc:
+                raise CorruptPdfError(
+                    f"{source.name} could not render page {page_index + 1}."
+                ) from exc
+            buffer = io.BytesIO()
+            bitmap.to_pil().save(buffer, format="PNG")
+            return buffer.getvalue()
+        finally:
+            document.close()
 
 
 def _open_document(path: Path) -> pdfium.PdfDocument:
