@@ -66,21 +66,30 @@ def render_page_png(
                     f"Page {page_index + 1} is out of range: the document has {count} pages."
                 )
             page = document[page_index]
-            page_width, page_height = page.get_size()
-            effective_width = page_height if rotation in (90, 270) else page_width
-            if effective_width <= 0 or page_height <= 0:
-                raise CorruptPdfError(f"{source.name} has a page with no size.")
             try:
-                bitmap = page.render(scale=width / effective_width, rotation=rotation)
-            except pdfium.PdfiumError as exc:
-                raise CorruptPdfError(
-                    f"{source.name} could not render page {page_index + 1}."
-                ) from exc
-            buffer = io.BytesIO()
-            bitmap.to_pil().save(buffer, format="PNG")
-            return buffer.getvalue()
+                page_width, page_height = page.get_size()
+                effective_width = page_height if rotation in (90, 270) else page_width
+                if effective_width <= 0 or page_height <= 0:
+                    raise CorruptPdfError(f"{source.name} has a page with no size.")
+                try:
+                    bitmap = page.render(scale=width / effective_width, rotation=rotation)
+                except pdfium.PdfiumError as exc:
+                    raise CorruptPdfError(
+                        f"{source.name} could not render page {page_index + 1}."
+                    ) from exc
+                try:
+                    # Copy pixel data out of PDFium's buffer before closing bitmap/page/document.
+                    image = bitmap.to_pil().copy()
+                finally:
+                    bitmap.close()
+            finally:
+                page.close()
         finally:
             document.close()
+
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    return buffer.getvalue()
 
 
 def _open_document(path: Path) -> pdfium.PdfDocument:

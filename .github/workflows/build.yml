@@ -126,10 +126,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          # Only publish the latest version section from RELEASE_NOTES.md (before the first ---).
+          awk '/^---$/{exit} {print}' RELEASE_NOTES.md > /tmp/release-notes.md
           gh release create "$TAG" \
             artifacts/LeafKit-linux/LeafKit-x86_64.AppImage \
             artifacts/LeafKit-windows/LeafKit-windows-x86_64.zip \
             artifacts/LeafKit-windows/LeafKit-Setup-*.exe \
             --title "LeafKit $TAG" \
-            --notes-file RELEASE_NOTES.md \
+            --notes-file /tmp/release-notes.md \
             --draft
