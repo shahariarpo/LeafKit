@@ -1,3 +1,35 @@
+# LeafKit v0.4.0 Release Notes
+
+Split tab redesign and quality-of-life release of LeafKit, a fast, fully offline
+desktop PDF toolkit built with Python, PySide6, pikepdf, and pypdfium2.
+
+## What's New in v0.4.0
+
+**Split tab**
+- **Preview + right options bar layout:** the Split tab now displays a lazy
+  thumbnail preview of the PDF in the center with all split options stacked
+  cleanly in a narrower right-hand sidebar (`QFrame#splitOptionsBar`) that
+  adapts to Light, Dark, and System themes.
+- **Drag-and-drop support:** drop a PDF directly onto the Split preview or
+  options sidebar to load it without leaving the Split tab.
+- **New "Selection" split mode:** toggle pages in the preview with a single
+  click (no `Ctrl` needed), automatically switch **Split by** to **Selection**
+  when you click a page, view the live compact range summary (e.g. `1-3, 5`),
+  use **Select all** / **Clear**, and split directly into grouped ranges.
+- **Stacked output folder picker:** the output folder path field spans the full
+  width of the right sidebar with the **Browse…** button placed neatly below it.
+
+**Thumbnail rendering**
+- Fixed a generation counter desync in `ThumbnailView` where calling
+  `set_thumbnail_width()` before loading a PDF (or after `clear()`) caused
+  rendered thumbnails to be silently discarded.
+
+**Window**
+- Increased the default window size by 15% (`1265 × 874`) while keeping the
+  original aspect ratio.
+
+---
+
 # LeafKit v0.3.0 Release Notes
 
 UI and quality-of-life release of LeafKit, a fast, fully offline desktop PDF
