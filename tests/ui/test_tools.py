@@ -10,7 +10,6 @@ import pytest
 from PySide6.QtCore import QMimeData, QPointF, QSize, Qt, QUrl
 from PySide6.QtGui import (
     QDesktopServices,
-    QDrag,
     QDragEnterEvent,
     QDragLeaveEvent,
     QDragMoveEvent,
@@ -258,8 +257,6 @@ def test_merge_drag_shows_drop_position(qtbot, small_pdf: Path, varied_pdf: Path
 
     mime = QMimeData()
     mime.setData("application/x-qabstractitemmodeldatalist", b"0")
-    drag = QDrag(file_list)
-    drag.setMimeData(mime)
 
     # Drop between the two rows: bar must sit in the gap.
     gap_y = (rect_first.bottom() + rect_second.top()) // 2
