@@ -440,3 +440,7 @@ class SplitPanel(JobPanel):
         """Stop the preview render thread and any running split job."""
         self.preview.shutdown()
         super().shutdown()
+
+    def closeEvent(self, event) -> None:
+        self.shutdown()
+        super().closeEvent(event)

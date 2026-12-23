@@ -378,6 +378,9 @@ class ThumbnailLoader(QThread):
                 data = self._cache.get_or_render(path, page, width, rotation=rotation)
             except LeafKitError:
                 continue
+            with self._condition:
+                if self._stopping or generation != self._generation:
+                    continue
             self.thumbnailReady.emit(row, generation, data)
 
 
@@ -605,6 +608,7 @@ class ThumbnailView(QListView):
 
         self._loader.thumbnailReady.connect(self._on_thumbnail_ready)
         self._loader.start()
+        self._shut_down = False
         self.verticalScrollBar().valueChanged.connect(self._request_visible)
         self._thumbnails.modelReset.connect(self._request_visible)
 
@@ -711,10 +715,14 @@ class ThumbnailView(QListView):
         self.viewport().update()
 
     def shutdown(self) -> None:
+        if self._shut_down:
+            return
+        self._shut_down = True
         self._first_layout_timer.stop()
         self._stop_scroll_animation()
         self._auto_scroll_timer.stop()
         self._loader.stop()
+        self._loader.thumbnailReady.disconnect(self._on_thumbnail_ready)
 
     # -- scrolling -----------------------------------------------------
 
