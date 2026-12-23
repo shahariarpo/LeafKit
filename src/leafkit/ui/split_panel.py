@@ -160,7 +160,7 @@ class SplitPanel(JobPanel):
         bar_layout.addWidget(self.validation_label)
 
         bar_layout.addWidget(QLabel("Output folder:"))
-        self.output_picker = PathPicker("Split output folder", mode="folder")
+        self.output_picker = PathPicker("Split output folder", mode="folder", stacked=True)
         self.output_picker.changed.connect(self._validate)
         bar_layout.addWidget(self.output_picker)
 
@@ -273,6 +273,11 @@ class SplitPanel(JobPanel):
         self.preview.selectionModel().clearSelection()
 
     def _selection_changed(self, *_args: object) -> None:
+        if self.selected_pages() and self.mode != MODE_SELECTION:
+            index = self.mode_combo.findData(MODE_SELECTION)
+            if index >= 0:
+                self.mode_combo.setCurrentIndex(index)
+                return
         self._update_selection_summary()
         self._validate()
 

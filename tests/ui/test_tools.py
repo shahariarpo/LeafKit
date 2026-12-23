@@ -441,6 +441,11 @@ def test_split_layout_has_preview_and_right_options_bar(qtbot, small_pdf: Path) 
     assert panel.options_bar.width() < panel.preview.width()
     assert panel.preview.selectionMode() == QAbstractItemView.SelectionMode.MultiSelection
     assert panel.mode_combo.findData(MODE_SELECTION) >= 0
+    # Output folder Browse button sits below the address bar.
+    assert (
+        panel.output_picker.browse_button.geometry().top()
+        >= panel.output_picker.line_edit.geometry().bottom()
+    )
 
     panel.input_picker.set_path(small_pdf)
     assert panel.preview.page_count == 5
@@ -471,13 +476,20 @@ def test_split_selection_mode_single_click_and_split(
 
     panel.input_picker.set_path(small_pdf)
     panel.output_picker.set_path(folder)
-    panel.mode_combo.setCurrentIndex(panel.mode_combo.findData(MODE_SELECTION))
+    assert panel.mode == MODE_RANGES
 
+    # Selecting a page automatically switches Split by to Selection.
+    panel.preview.doItemsLayout()
+    model = panel.preview.model()
+    first_rect = panel.preview.visualRect(model.index(0, 0))
+    qtbot.mouseClick(panel.preview.viewport(), Qt.MouseButton.LeftButton, pos=first_rect.center())
+    assert panel.mode == MODE_SELECTION
+    assert panel.selected_pages() == [1]
+
+    panel.clear_selection_button.click()
     assert not panel.run_button.isEnabled()
     assert "Select at least one page" in panel.validation_label.text()
 
-    panel.preview.doItemsLayout()
-    model = panel.preview.model()
     for row in (0, 1, 3):
         rect = panel.preview.visualRect(model.index(row, 0))
         qtbot.mouseClick(panel.preview.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
