@@ -113,7 +113,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("LeafKit")
         self.setWindowIcon(app_icon())
         self.setAcceptDrops(True)
-        self.resize(1100, 760)
+        self.resize(1265, 874)
 
         self._plan: PagePlan | None = None
         self._saved_plan: PagePlan | None = None

@@ -116,6 +116,12 @@ QListWidget#sidebar::item:hover:!selected {
     color: %TEXT%;
 }
 
+QFrame#splitOptionsBar {
+    background-color: %WINDOW%;
+    border: none;
+    border-left: 1px solid %BORDER%;
+}
+
 QPushButton {
     background-color: %BASE%;
     color: %TEXT%;
