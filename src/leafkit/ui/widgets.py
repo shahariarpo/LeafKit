@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLineEdit,
     QPushButton,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -58,6 +59,7 @@ class PathPicker(QWidget):
         *,
         mode: str = "open",
         placeholder: str = "",
+        stacked: bool = False,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
@@ -69,10 +71,15 @@ class PathPicker(QWidget):
         self.line_edit.textChanged.connect(self.changed)
         self.browse_button = QPushButton("Browse…")
         self.browse_button.clicked.connect(self._browse)
-        layout = QHBoxLayout(self)
+        layout: QHBoxLayout | QVBoxLayout = QVBoxLayout(self) if stacked else QHBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(self.line_edit, 1)
-        layout.addWidget(self.browse_button)
+        if stacked:
+            layout.setSpacing(6)
+            layout.addWidget(self.line_edit)
+            layout.addWidget(self.browse_button)
+        else:
+            layout.addWidget(self.line_edit, 1)
+            layout.addWidget(self.browse_button)
 
     @property
     def path(self) -> Path | None:

@@ -8,14 +8,28 @@ from pathlib import Path
 import pikepdf
 import pytest
 from PySide6.QtCore import QMimeData, QPointF, QSize, Qt, QUrl
-from PySide6.QtGui import QDesktopServices, QDrag, QDragEnterEvent, QDragLeaveEvent, QDragMoveEvent
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtGui import (
+    QDesktopServices,
+    QDrag,
+    QDragEnterEvent,
+    QDragLeaveEvent,
+    QDragMoveEvent,
+    QDropEvent,
+)
+from PySide6.QtWidgets import QAbstractItemView, QFileDialog, QMessageBox
 
 from leafkit.core.errors import OperationCancelled
 from leafkit.ui.compress_panel import CompressPanel
 from leafkit.ui.main_window import MainWindow
 from leafkit.ui.merge_panel import MergePanel
-from leafkit.ui.split_panel import MODE_EACH, MODE_EVERY_N, MODE_RANGES, SplitPanel
+from leafkit.ui.split_panel import (
+    MODE_EACH,
+    MODE_EVERY_N,
+    MODE_RANGES,
+    MODE_SELECTION,
+    SplitPanel,
+    format_page_selection,
+)
 
 
 def _wait_idle(qtbot, panel, timeout: int = 10_000) -> None:
@@ -405,6 +419,129 @@ def test_split_can_replace_existing_parts(
 
     assert prompts
     assert (folder / "small_p1.pdf").exists()
+    panel.shutdown()
+
+
+def test_format_page_selection() -> None:
+    assert format_page_selection([]) == ""
+    assert format_page_selection([3]) == "3"
+    assert format_page_selection([1, 2, 3]) == "1-3"
+    assert format_page_selection([5, 1, 3, 2, 5, 8, 9]) == "1-3, 5, 8-9"
+
+
+def test_split_layout_has_preview_and_right_options_bar(qtbot, small_pdf: Path) -> None:
+    panel = SplitPanel()
+    qtbot.addWidget(panel)
+    panel.resize(900, 600)
+    panel.show()
+    qtbot.waitExposed(panel)
+
+    # Preview sits in the main/middle area; options bar sits on the right.
+    assert panel.preview.geometry().right() <= panel.options_bar.geometry().left()
+    assert panel.options_bar.width() < panel.preview.width()
+    assert panel.preview.selectionMode() == QAbstractItemView.SelectionMode.MultiSelection
+    assert panel.mode_combo.findData(MODE_SELECTION) >= 0
+    # Output folder Browse button sits below the address bar.
+    assert (
+        panel.output_picker.browse_button.geometry().top()
+        >= panel.output_picker.line_edit.geometry().bottom()
+    )
+
+    panel.input_picker.set_path(small_pdf)
+    assert panel.preview.page_count == 5
+    qtbot.waitUntil(
+        lambda: panel.preview._thumbnails.loaded_count == 5,
+        timeout=10_000,
+    )
+    # Clearing and reloading keeps loader and model generations in sync.
+    panel.input_picker.set_path(None)
+    assert panel.preview.page_count == 0
+    panel.input_picker.set_path(small_pdf)
+    qtbot.waitUntil(
+        lambda: panel.preview._thumbnails.loaded_count == 5,
+        timeout=10_000,
+    )
+    panel.shutdown()
+
+
+def test_split_selection_mode_single_click_and_split(
+    qtbot, small_pdf: Path, tmp_path: Path
+) -> None:
+    folder = tmp_path / "selected"
+    panel = SplitPanel()
+    qtbot.addWidget(panel)
+    panel.resize(900, 650)
+    panel.show()
+    qtbot.waitExposed(panel)
+
+    panel.input_picker.set_path(small_pdf)
+    panel.output_picker.set_path(folder)
+    assert panel.mode == MODE_RANGES
+
+    # Selecting a page automatically switches Split by to Selection.
+    panel.preview.doItemsLayout()
+    model = panel.preview.model()
+    first_rect = panel.preview.visualRect(model.index(0, 0))
+    qtbot.mouseClick(panel.preview.viewport(), Qt.MouseButton.LeftButton, pos=first_rect.center())
+    assert panel.mode == MODE_SELECTION
+    assert panel.selected_pages() == [1]
+
+    panel.clear_selection_button.click()
+    assert not panel.run_button.isEnabled()
+    assert "Select at least one page" in panel.validation_label.text()
+
+    for row in (0, 1, 3):
+        rect = panel.preview.visualRect(model.index(row, 0))
+        qtbot.mouseClick(panel.preview.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+
+    assert panel.selected_pages() == [1, 2, 4]
+    assert "1-2, 4" in panel.selection_summary_label.text()
+    assert "2 files" in panel.validation_label.text()
+    assert panel.run_button.isEnabled()
+
+    # Clicking a selected page again deselects it without holding Ctrl.
+    rect_first = panel.preview.visualRect(model.index(0, 0))
+    qtbot.mouseClick(panel.preview.viewport(), Qt.MouseButton.LeftButton, pos=rect_first.center())
+    assert panel.selected_pages() == [2, 4]
+
+    panel.run_button.click()
+    _wait_idle(qtbot, panel)
+
+    assert [path.name for path in sorted(folder.iterdir())] == [
+        "small_p2.pdf",
+        "small_p4.pdf",
+    ]
+
+    # Select all / Clear buttons work and apply_settings keeps the selection.
+    panel.select_all_button.click()
+    assert panel.selected_pages() == [1, 2, 3, 4, 5]
+    panel.apply_settings()
+    assert panel.selected_pages() == [1, 2, 3, 4, 5]
+    panel.clear_selection_button.click()
+    assert panel.selected_pages() == []
+    assert not panel.run_button.isEnabled()
+    panel.shutdown()
+
+
+def test_split_accepts_dropped_pdf(qtbot, small_pdf: Path) -> None:
+    panel = SplitPanel()
+    qtbot.addWidget(panel)
+    panel.resize(900, 600)
+    panel.show()
+
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(small_pdf))])
+    drop = QDropEvent(
+        QPointF(20, 20),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    panel.dropEvent(drop)
+
+    assert panel.input_picker.path == small_pdf
+    assert panel.preview.page_count == 5
     panel.shutdown()
 
 

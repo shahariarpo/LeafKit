@@ -336,9 +336,9 @@ class ThumbnailLoader(QThread):
         with self._condition:
             return len(self._queue)
 
-    def set_source(self, path: Path, width: int) -> None:
+    def set_source(self, path: Path | None, width: int) -> None:
         with self._condition:
-            self._path = Path(path)
+            self._path = Path(path) if path is not None else None
             self._width = width
             self._generation += 1
             self._queue.clear()
@@ -667,6 +667,13 @@ class ThumbnailView(QListView):
         self._thumbnails.update_plan(plan)
         self._request_visible()
 
+    def clear(self) -> None:
+        """Remove the current document and stop any queued renders."""
+        self._stop_scroll_animation()
+        self._loader.set_source(None, self._thumbnails.page_width)
+        self._thumbnails.clear()
+        self.viewport().update()
+
     def select_rows(self, rows: Iterable[int]) -> None:
         selection = self.selectionModel()
         selection.clearSelection()
@@ -685,9 +692,7 @@ class ThumbnailView(QListView):
         if width == self._thumbnails.page_width:
             return
         self._stop_scroll_animation()
-        path = self._thumbnails.path
-        if path is not None:
-            self._loader.set_source(path, width)
+        self._loader.set_source(self._thumbnails.path, width)
         self._thumbnails.set_page_width(width)
         self._apply_grid()
         self._request_visible()
