@@ -328,7 +328,7 @@ def test_split_validates_ranges_live(qtbot, small_pdf: Path) -> None:
     panel.ranges_edit.setText("1-2, 4")
     assert "2 files" in panel.validation_label.text()
     assert panel.run_button.isEnabled()
-    panel.shutdown()
+    panel.close()
 
 
 def test_split_writes_ranges_and_opens_folder(
@@ -356,7 +356,7 @@ def test_split_writes_ranges_and_opens_folder(
     # QUrl normalises Windows separators to '/', while str(Path) uses '\\'.
     # Compare Path objects so both platforms assert the same destination.
     assert urls and Path(urls[0].toLocalFile()) == folder
-    panel.shutdown()
+    panel.close()
 
 
 def test_split_every_n_pages_mode(qtbot, small_pdf: Path, tmp_path: Path) -> None:
@@ -377,7 +377,7 @@ def test_split_every_n_pages_mode(qtbot, small_pdf: Path, tmp_path: Path) -> Non
         "small_p3-4.pdf",
         "small_p5.pdf",
     ]
-    panel.shutdown()
+    panel.close()
 
 
 def test_split_one_file_per_page_mode(qtbot, small_pdf: Path, tmp_path: Path) -> None:
@@ -393,7 +393,7 @@ def test_split_one_file_per_page_mode(qtbot, small_pdf: Path, tmp_path: Path) ->
     _wait_idle(qtbot, panel)
 
     assert len(list(folder.iterdir())) == 5
-    panel.shutdown()
+    panel.close()
 
 
 def test_split_can_replace_existing_parts(
@@ -416,7 +416,7 @@ def test_split_can_replace_existing_parts(
 
     assert prompts
     assert (folder / "small_p1.pdf").exists()
-    panel.shutdown()
+    panel.close()
 
 
 def test_format_page_selection() -> None:

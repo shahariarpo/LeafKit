@@ -722,7 +722,6 @@ class ThumbnailView(QListView):
         self._stop_scroll_animation()
         self._auto_scroll_timer.stop()
         self._loader.stop()
-        self._loader.thumbnailReady.disconnect(self._on_thumbnail_ready)
 
     # -- scrolling -----------------------------------------------------
 
@@ -1136,13 +1135,15 @@ class ThumbnailView(QListView):
         return self.visualRect(self._thumbnails.index(row))
 
     def _request_visible(self, *_args: object) -> None:
-        if self._thumbnails.plan is None or self._thumbnails.page_count == 0:
+        if self._shut_down or self._thumbnails.plan is None or self._thumbnails.page_count == 0:
             return
         requests = self._thumbnails.pages_to_request(self._visible_pages())
         if requests:
             self._loader.request(requests)
 
     def _on_thumbnail_ready(self, row: int, generation: int, png: bytes) -> None:
+        if self._shut_down:
+            return
         self._thumbnails.apply_thumbnail(row, generation, png)
 
     def paintEvent(self, event) -> None:
