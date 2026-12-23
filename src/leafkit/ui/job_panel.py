@@ -104,29 +104,36 @@ class JobPanel(QWidget):
         self.status_label.setText("Cancelling…")
         self._worker.cancel()
 
-    def shutdown(self) -> None:
-        """Stop and join a running job so the window can close safely."""
+    def _release_worker(self) -> bool:
+        """Join the active worker and schedule its deletion off-parent."""
         worker = self._worker
         if worker is None:
+            return False
+        worker.wait()
+        # Detach from the panel before deleteLater(): if the panel is destroyed
+        # before the event loop processes DeferredDelete, QObject::~QObject
+        # would otherwise delete a worker that already has a pending deleteLater.
+        worker.setParent(None)
+        worker.deleteLater()
+        self._worker = None
+        return True
+
+    def shutdown(self) -> None:
+        """Stop and join a running job so the window can close safely."""
+        if self._worker is None:
             return
-        worker.cancel()
+        self._worker.cancel()
         # Wait without a timeout: destroying a running QThread aborts the app.
         # Cancellation is checked between units of work, so this normally ends
         # quickly; a save already in progress is allowed to finish atomically.
-        worker.wait()
-        worker.deleteLater()
-        self._worker = None
+        self._release_worker()
 
     def _remember(self, kind: str, value: object) -> None:
         self._outcome = (kind, value)
 
     def _complete(self) -> None:
-        worker = self._worker
-        if worker is None:
+        if not self._release_worker():
             return
-        worker.wait()
-        worker.deleteLater()
-        self._worker = None
 
         outcome = self._outcome
         self._outcome = None
