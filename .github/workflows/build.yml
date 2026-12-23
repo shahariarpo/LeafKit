@@ -35,7 +35,10 @@ jobs:
         run: |
           ruff check .
           ruff format --check .
-          pytest
+          pytest tests/core
+          for f in tests/ui/test_*.py; do
+            pytest "$f"
+          done
 
       - name: Build with PyInstaller
         run: pyinstaller packaging/pyinstaller.spec --noconfirm
