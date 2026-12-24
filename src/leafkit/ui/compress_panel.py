@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QMessageBox
 
 from leafkit.core import engine
@@ -11,6 +12,7 @@ from leafkit.core.compress import CompressionPreset, CompressionResult, compress
 from leafkit.core.errors import LeafKitError, OutputExistsError
 from leafkit.ui.job_panel import JobPanel
 from leafkit.ui.settings import Settings
+from leafkit.ui.thumbnail_view import dropped_pdf
 from leafkit.ui.widgets import PRESET_LABELS, PathPicker, format_size, preferred_output_folder
 
 
@@ -23,6 +25,8 @@ class CompressPanel(JobPanel):
         self._page_count: int | None = None
         self._original_size: int | None = None
         self._auto_output: Path | None = None
+
+        self.setAcceptDrops(True)
 
         input_row = QHBoxLayout()
         input_row.addWidget(QLabel("PDF to compress:"))
@@ -58,6 +62,29 @@ class CompressPanel(JobPanel):
         self.run_button.setText("Compress")
         self.add_job_row()
         self._refresh_run_enabled()
+
+    # -- drag and drop -------------------------------------------------
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        if dropped_pdf(event) is not None:
+            event.acceptProposedAction()
+            return
+        super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:
+        if dropped_pdf(event) is not None:
+            event.acceptProposedAction()
+            return
+        super().dragMoveEvent(event)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        pdf = dropped_pdf(event)
+        if pdf is not None:
+            event.acceptProposedAction()
+            if not self.is_busy:
+                self.input_picker.set_path(pdf)
+            return
+        super().dropEvent(event)
 
     # -- inputs --------------------------------------------------------
 

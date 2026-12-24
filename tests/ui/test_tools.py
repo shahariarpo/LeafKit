@@ -584,6 +584,29 @@ def test_compress_confirms_before_replacing(
     panel.shutdown()
 
 
+def test_compress_accepts_dropped_pdf(qtbot, small_pdf: Path) -> None:
+    panel = CompressPanel()
+    qtbot.addWidget(panel)
+    panel.resize(900, 600)
+    panel.show()
+
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(small_pdf))])
+    drop = QDropEvent(
+        QPointF(20, 20),
+        Qt.DropAction.CopyAction,
+        mime,
+        Qt.MouseButton.LeftButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    panel.dropEvent(drop)
+
+    assert panel.input_picker.path == small_pdf
+    assert panel.output_picker.path == small_pdf.parent / f"{small_pdf.stem}_compressed.pdf"
+    assert panel.run_button.isEnabled()
+    panel.shutdown()
+
+
 # -- shared job plumbing ----------------------------------------------------
 
 
