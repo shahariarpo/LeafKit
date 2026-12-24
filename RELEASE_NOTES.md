@@ -1,3 +1,23 @@
+# LeafKit v1.0.0 Release Notes
+
+## What's New in v1.0.0
+
+**UI polish & animations**
+- Added smooth cross-tab fade transitions (`FadeStackedWidget`) when switching tools.
+- Added a cubic ease-out fade-in as newly rendered page thumbnails appear in the Edit pages grid.
+- Animated progress bar updates and added a fade-in for the **Open folder** button when a job finishes.
+- Added centered empty-state hints in the **Edit pages**, **Merge**, and **Images to PDF** lists, along with per-pixel vertical scrolling in the Merge and Images lists.
+- Polished QSS styling for menus, tooltips, spin boxes, accent buttons, and the thumbnail zoom slider, and added a live pixel-width tooltip to the zoom slider.
+- Added **Help → About LeafKit** showing the application version and overview.
+
+**Performance**
+- Deferred thumbnail re-rendering while dragging the zoom slider, displaying scaled skeleton placeholders until the slider is released.
+
+**Compress tab**
+- Added drag-and-drop support to load a PDF directly onto the **Compress** tab.
+
+---
+
 # LeafKit v0.4.0 Release Notes
 
 Split tab redesign and quality-of-life release of LeafKit, a fast, fully offline
