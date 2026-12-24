@@ -35,7 +35,12 @@ from leafkit.core.errors import LeafKitError, OutputExistsError
 from leafkit.core.render import render_page_png
 from leafkit.ui.job_panel import JobPanel
 from leafkit.ui.settings import Settings
-from leafkit.ui.widgets import PDF_FILTER, PathPicker, preferred_output_folder
+from leafkit.ui.widgets import (
+    PDF_FILTER,
+    PathPicker,
+    paint_empty_list_hint,
+    preferred_output_folder,
+)
 
 # First-page thumbnail shown beside every merged PDF. Kept small so list rows
 # stay compact while the page content is still recognizable.
@@ -142,7 +147,11 @@ class _FileList(QListWidget):
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
-        if self._drop_indicator_rect is not None:
+        if self.count() == 0:
+            paint_empty_list_hint(
+                self.viewport(), "Drop PDF files here or click Add PDFs… to begin"
+            )
+        elif self._drop_indicator_rect is not None:
             self._paint_drop_indicator()
 
     # -- drag feedback ---------------------------------------------------
@@ -239,6 +248,7 @@ class MergePanel(JobPanel):
         self.file_list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.file_list.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.file_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.file_list.setMinimumHeight(180)
         self.file_list.model().rowsMoved.connect(lambda *args: self._refresh_run_enabled())
         self.file_list.files_dropped.connect(self.add_files)

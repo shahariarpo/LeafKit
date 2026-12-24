@@ -12,7 +12,7 @@
 ;   iscc /DAppVersion=0.1.0 packaging\windows\leafkit.iss
 
 #ifndef AppVersion
-  #define AppVersion "0.2.0"
+  #define AppVersion "1.0.0"
 #endif
 
 #define AppName "LeafKit"

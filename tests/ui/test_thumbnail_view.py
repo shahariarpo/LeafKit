@@ -353,3 +353,57 @@ def test_scroll_frame_interval_tracks_screen_refresh_rate(qtbot, monkeypatch) ->
     monkeypatch.setattr(view, "screen", lambda: None)
     assert view._scroll_frame_interval_ms() == 16
     view.shutdown()
+
+
+def test_deferred_zoom_shows_skeleton_until_released(qtbot, small_pdf: Path) -> None:
+    view = ThumbnailView()
+    qtbot.addWidget(view)
+    view.resize(900, 600)
+    view.show()
+    view.open_pdf(small_pdf)
+    model = view.model()
+    qtbot.waitUntil(lambda: model.loaded_count > 0, timeout=5000)
+
+    view.set_thumbnail_width(240, defer_render=True)
+    qtbot.wait(50)
+
+    assert model.page_width == 240
+    assert view.iconSize().width() == 240
+    assert model.loaded_count == 0
+    assert model.pending_pages == frozenset()
+    placeholder = model.data(model.index(0), Qt.ItemDataRole.DecorationRole)
+    assert isinstance(placeholder, QPixmap)
+    assert placeholder.width() == 240
+
+    view.set_thumbnail_width(240, defer_render=False)
+    qtbot.waitUntil(lambda: model.loaded_count > 0, timeout=5000)
+    pixmap = model.data(model.index(0), Qt.ItemDataRole.DecorationRole)
+    assert isinstance(pixmap, QPixmap)
+    assert pixmap.width() == 240
+    view.shutdown()
+
+
+def test_zoom_slider_drag_defers_rendering_until_release(qtbot, small_pdf: Path) -> None:
+    from leafkit.ui.main_window import MainWindow
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.resize(900, 600)
+    window.show()
+    window.open_pdf(small_pdf)
+    model = window.view.model()
+    qtbot.waitUntil(lambda: model.loaded_count > 0, timeout=5000)
+
+    window.zoom_slider.setSliderDown(True)
+    window.zoom_slider.setValue(250)
+    qtbot.wait(50)
+
+    assert window.view.thumbnail_width == 250
+    assert model.loaded_count == 0
+    assert model.pending_pages == frozenset()
+
+    window.zoom_slider.setSliderDown(False)
+    window.zoom_slider.sliderReleased.emit()
+    qtbot.waitUntil(lambda: model.loaded_count > 0, timeout=5000)
+    assert model.page_width == 250
+    window.close()

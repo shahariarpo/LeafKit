@@ -58,6 +58,7 @@ MAX_THUMBNAIL_WIDTH = 320
 VISIBLE_MARGIN = 8
 SCROLL_ANIMATION_MS = 120
 SCROLL_SPEED_FACTOR = 3.5
+THUMBNAIL_FADE_MS = 160
 
 PAGE_MIME_TYPE = "application/x-leafkit-pages"
 
@@ -484,7 +485,16 @@ class PageThumbnailDelegate(QStyledItemDelegate):
                 target_x = thumb_area.left() + (thumb_area.width() - scaled.width()) // 2
                 target_y = thumb_area.top() + (thumb_area.height() - scaled.height()) // 2
                 target_rect = QRect(target_x, target_y, scaled.width(), scaled.height())
-                painter.drawPixmap(target_rect, scaled)
+                opacity_fn = getattr(widget, "thumbnail_opacity", None)
+                thumb_opacity = opacity_fn(row) if callable(opacity_fn) else 1.0
+                if thumb_opacity < 1.0:
+                    base_opacity = painter.opacity()
+                    painter.fillRect(target_rect, _blend_colors(base, alt, 0.7))
+                    painter.setOpacity(base_opacity * thumb_opacity)
+                    painter.drawPixmap(target_rect, scaled)
+                    painter.setOpacity(base_opacity)
+                else:
+                    painter.drawPixmap(target_rect, scaled)
 
                 # Subtle frame around the page itself so white pages stand out.
                 frame_color = _blend_colors(base, text_color, 0.22)
@@ -609,6 +619,7 @@ class ThumbnailView(QListView):
         self._loader.thumbnailReady.connect(self._on_thumbnail_ready)
         self._loader.start()
         self._shut_down = False
+        self._defer_render = False
         self.verticalScrollBar().valueChanged.connect(self._request_visible)
         self._thumbnails.modelReset.connect(self._request_visible)
 
@@ -628,6 +639,11 @@ class ThumbnailView(QListView):
         self._first_layout_timer.setSingleShot(True)
         self._first_layout_timer.timeout.connect(self._request_visible)
         self._first_layout_timer.start(0)
+
+        self._fade_starts: dict[int, float] = {}
+        self._fade_timer = QTimer(self)
+        self._fade_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._fade_timer.timeout.connect(self._tick_thumbnail_fade)
 
     # -- public API ----------------------------------------------------
 
@@ -654,7 +670,9 @@ class ThumbnailView(QListView):
 
     def set_plan(self, plan: PagePlan) -> None:
         """Show ``plan``; rows are positions in the plan, not source pages."""
+        self._defer_render = False
         self._stop_scroll_animation()
+        self._clear_fades()
         # Point the loader at the source first: set_plan() emits modelReset,
         # which asks for thumbnails immediately.
         self._loader.set_source(plan.source, self._thumbnails.page_width)
@@ -673,7 +691,9 @@ class ThumbnailView(QListView):
 
     def clear(self) -> None:
         """Remove the current document and stop any queued renders."""
+        self._defer_render = False
         self._stop_scroll_animation()
+        self._clear_fades()
         self._loader.set_source(None, self._thumbnails.page_width)
         self._thumbnails.clear()
         self.viewport().update()
@@ -691,11 +711,15 @@ class ThumbnailView(QListView):
     def selected_rows(self) -> list[int]:
         return sorted(index.row() for index in self.selectionModel().selectedIndexes())
 
-    def set_thumbnail_width(self, width: int) -> None:
+    def set_thumbnail_width(self, width: int, *, defer_render: bool = False) -> None:
         width = max(MIN_THUMBNAIL_WIDTH, min(MAX_THUMBNAIL_WIDTH, int(width)))
+        self._defer_render = defer_render
         if width == self._thumbnails.page_width:
+            if not defer_render:
+                self._request_visible()
             return
         self._stop_scroll_animation()
+        self._clear_fades()
         self._loader.set_source(self._thumbnails.path, width)
         self._thumbnails.set_page_width(width)
         self._apply_grid()
@@ -720,8 +744,38 @@ class ThumbnailView(QListView):
         self._shut_down = True
         self._first_layout_timer.stop()
         self._stop_scroll_animation()
+        self._clear_fades()
         self._auto_scroll_timer.stop()
         self._loader.stop()
+
+    def thumbnail_opacity(self, row: int) -> float:
+        """Return the current fade-in opacity in [0, 1] for ``row``."""
+        start = self._fade_starts.get(row)
+        if start is None:
+            return 1.0
+        elapsed_ms = (time.perf_counter() - start) * 1000.0
+        progress = min(1.0, max(0.0, elapsed_ms / THUMBNAIL_FADE_MS))
+        return 1.0 - (1.0 - progress) ** 3
+
+    def _tick_thumbnail_fade(self) -> None:
+        if not self._fade_starts:
+            self._fade_timer.stop()
+            return
+        now = time.perf_counter()
+        expired = [
+            row
+            for row, start in self._fade_starts.items()
+            if (now - start) * 1000.0 >= THUMBNAIL_FADE_MS
+        ]
+        for row in expired:
+            del self._fade_starts[row]
+        self.viewport().update()
+        if not self._fade_starts:
+            self._fade_timer.stop()
+
+    def _clear_fades(self) -> None:
+        self._fade_starts.clear()
+        self._fade_timer.stop()
 
     # -- scrolling -----------------------------------------------------
 
@@ -1135,7 +1189,12 @@ class ThumbnailView(QListView):
         return self.visualRect(self._thumbnails.index(row))
 
     def _request_visible(self, *_args: object) -> None:
-        if self._shut_down or self._thumbnails.plan is None or self._thumbnails.page_count == 0:
+        if (
+            self._shut_down
+            or self._defer_render
+            or self._thumbnails.plan is None
+            or self._thumbnails.page_count == 0
+        ):
             return
         requests = self._thumbnails.pages_to_request(self._visible_pages())
         if requests:
@@ -1145,6 +1204,15 @@ class ThumbnailView(QListView):
         if self._shut_down:
             return
         self._thumbnails.apply_thumbnail(row, generation, png)
+        if (
+            self.isVisible()
+            and generation == self._thumbnails.generation
+            and 0 <= row < self.page_count
+        ):
+            self._fade_starts[row] = time.perf_counter()
+            self._fade_timer.setInterval(self._scroll_frame_interval_ms())
+            if not self._fade_timer.isActive():
+                self._fade_timer.start()
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)

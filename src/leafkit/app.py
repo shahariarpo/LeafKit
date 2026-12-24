@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QApplication
 
+from leafkit import __version__
 from leafkit.ui.icon import app_icon
 from leafkit.ui.main_window import MainWindow
 from leafkit.ui.settings import Settings, Theme
@@ -19,6 +20,7 @@ def main(argv: list[str] | None = None) -> int:
     app = QApplication(arguments)
     app.setApplicationName("LeafKit")
     app.setApplicationDisplayName("LeafKit")
+    app.setApplicationVersion(__version__)
     app.setOrganizationName("LeafKit")
     app.setWindowIcon(app_icon())
 
