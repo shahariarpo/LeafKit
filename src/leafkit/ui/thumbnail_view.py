@@ -619,6 +619,7 @@ class ThumbnailView(QListView):
         self._loader.thumbnailReady.connect(self._on_thumbnail_ready)
         self._loader.start()
         self._shut_down = False
+        self._defer_render = False
         self.verticalScrollBar().valueChanged.connect(self._request_visible)
         self._thumbnails.modelReset.connect(self._request_visible)
 
@@ -669,6 +670,7 @@ class ThumbnailView(QListView):
 
     def set_plan(self, plan: PagePlan) -> None:
         """Show ``plan``; rows are positions in the plan, not source pages."""
+        self._defer_render = False
         self._stop_scroll_animation()
         self._clear_fades()
         # Point the loader at the source first: set_plan() emits modelReset,
@@ -689,6 +691,7 @@ class ThumbnailView(QListView):
 
     def clear(self) -> None:
         """Remove the current document and stop any queued renders."""
+        self._defer_render = False
         self._stop_scroll_animation()
         self._clear_fades()
         self._loader.set_source(None, self._thumbnails.page_width)
@@ -708,9 +711,12 @@ class ThumbnailView(QListView):
     def selected_rows(self) -> list[int]:
         return sorted(index.row() for index in self.selectionModel().selectedIndexes())
 
-    def set_thumbnail_width(self, width: int) -> None:
+    def set_thumbnail_width(self, width: int, *, defer_render: bool = False) -> None:
         width = max(MIN_THUMBNAIL_WIDTH, min(MAX_THUMBNAIL_WIDTH, int(width)))
+        self._defer_render = defer_render
         if width == self._thumbnails.page_width:
+            if not defer_render:
+                self._request_visible()
             return
         self._stop_scroll_animation()
         self._clear_fades()
@@ -1183,7 +1189,12 @@ class ThumbnailView(QListView):
         return self.visualRect(self._thumbnails.index(row))
 
     def _request_visible(self, *_args: object) -> None:
-        if self._shut_down or self._thumbnails.plan is None or self._thumbnails.page_count == 0:
+        if (
+            self._shut_down
+            or self._defer_render
+            or self._thumbnails.plan is None
+            or self._thumbnails.page_count == 0
+        ):
             return
         requests = self._thumbnails.pages_to_request(self._visible_pages())
         if requests:

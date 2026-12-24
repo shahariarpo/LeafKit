@@ -326,7 +326,8 @@ class MainWindow(QMainWindow):
         self.zoom_slider.setValue(DEFAULT_THUMBNAIL_WIDTH)
         self.zoom_slider.setFixedWidth(180)
         self.zoom_slider.setToolTip(f"Thumbnail width: {DEFAULT_THUMBNAIL_WIDTH} px")
-        self.zoom_slider.valueChanged.connect(self._set_zoom)
+        self.zoom_slider.valueChanged.connect(self._on_zoom_slider_changed)
+        self.zoom_slider.sliderReleased.connect(self._on_zoom_slider_released)
         toolbar.addWidget(self.zoom_slider)
 
     def _build_status_bar(self) -> None:
@@ -535,8 +536,14 @@ class MainWindow(QMainWindow):
         self.view.select_rows(selected)
         self._update_state()
 
-    def _set_zoom(self, width: int) -> None:
-        self.view.set_thumbnail_width(width)
+    def _on_zoom_slider_changed(self, width: int) -> None:
+        self._set_zoom(width, defer_render=self.zoom_slider.isSliderDown())
+
+    def _on_zoom_slider_released(self) -> None:
+        self._set_zoom(self.zoom_slider.value(), defer_render=False)
+
+    def _set_zoom(self, width: int, *, defer_render: bool = False) -> None:
+        self.view.set_thumbnail_width(width, defer_render=defer_render)
         actual = self.view.thumbnail_width
         self.zoom_slider.blockSignals(True)
         self.zoom_slider.setValue(actual)
