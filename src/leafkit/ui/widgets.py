@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, Signal
+from PySide6.QtGui import QPainter, QPalette
 from PySide6.QtWidgets import (
     QFileDialog,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLineEdit,
     QPushButton,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -42,6 +45,20 @@ def preferred_output_folder(settings: Settings, source: Path) -> Path:
     """The configured default output folder, or the input file's folder."""
     folder = settings.default_output_folder
     return folder if folder is not None else Path(source).parent
+
+
+def paint_empty_list_hint(viewport: QWidget, text: str) -> None:
+    """Paint a centered muted hint inside an empty list viewport."""
+    painter = QPainter(viewport)
+    try:
+        painter.setPen(viewport.palette().color(QPalette.ColorRole.PlaceholderText))
+        painter.drawText(
+            viewport.rect().adjusted(16, 0, -16, 0),
+            Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap,
+            text,
+        )
+    finally:
+        painter.end()
 
 
 class PathPicker(QWidget):
@@ -99,3 +116,53 @@ class PathPicker(QWidget):
             chosen, _ = QFileDialog.getOpenFileName(self, self._title, start, PDF_FILTER)
         if chosen:
             self.set_path(chosen)
+
+
+class FadeStackedWidget(QStackedWidget):
+    """A ``QStackedWidget`` that smoothly fades in newly selected pages."""
+
+    FADE_DURATION_MS = 150
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._fade_anim: QPropertyAnimation | None = None
+        self._fade_target: QWidget | None = None
+        self.currentChanged.connect(self._animate_current)
+
+    def _animate_current(self, index: int) -> None:
+        widget = self.widget(index)
+        if widget is None or not self.isVisible():
+            return
+        self._stop_fade()
+
+        effect = QGraphicsOpacityEffect(widget)
+        effect.setOpacity(0.0)
+        widget.setGraphicsEffect(effect)
+
+        anim = QPropertyAnimation(effect, b"opacity", self)
+        anim.setDuration(self.FADE_DURATION_MS)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.finished.connect(lambda: self._clear_effect(widget))
+
+        self._fade_target = widget
+        self._fade_anim = anim
+        anim.start()
+
+    def _clear_effect(self, widget: QWidget) -> None:
+        if widget.graphicsEffect() is not None:
+            widget.setGraphicsEffect(None)
+        if self._fade_target is widget:
+            self._fade_target = None
+            self._fade_anim = None
+
+    def _stop_fade(self) -> None:
+        if self._fade_anim is not None:
+            self._fade_anim.stop()
+            self._fade_anim.deleteLater()
+            self._fade_anim = None
+        if self._fade_target is not None:
+            if self._fade_target.graphicsEffect() is not None:
+                self._fade_target.setGraphicsEffect(None)
+            self._fade_target = None

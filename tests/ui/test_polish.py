@@ -177,3 +177,50 @@ def test_accepting_settings_applies_the_theme(
         window.close()
         app.setStyleSheet(old_style)
         app.setPalette(old_palette)
+
+
+def test_version_is_1_0_0() -> None:
+    from leafkit import __version__
+
+    assert __version__ == "1.0.0"
+
+
+def test_about_dialog_shows_version(qtbot, monkeypatch: pytest.MonkeyPatch) -> None:
+    shown: list[tuple[str, str]] = []
+
+    def fake_about(_parent, title: str, text: str) -> None:
+        shown.append((title, text))
+
+    monkeypatch.setattr(QMessageBox, "about", staticmethod(fake_about))
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.open_about()
+    window.close()
+
+    assert shown == [
+        (shown[0][0], shown[0][1]),
+    ]
+    assert "LeafKit" in shown[0][0]
+    assert "1.0.0" in shown[0][1]
+
+
+def test_page_switch_fades_and_clears_effect(qtbot) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+
+    window.sidebar.setCurrentRow(1)
+    assert window.pages.currentWidget() is window.merge_panel
+    qtbot.waitUntil(lambda: window.merge_panel.graphicsEffect() is None, timeout=1000)
+    window.close()
+
+
+def test_thumbnail_fade_in_completes(qtbot, small_pdf: Path) -> None:
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+    window.open_pdf(small_pdf)
+
+    qtbot.waitUntil(lambda: window.view._thumbnails.loaded_count > 0, timeout=3000)
+    qtbot.waitUntil(lambda: window.view.thumbnail_opacity(0) == 1.0, timeout=1000)
+    window.close()

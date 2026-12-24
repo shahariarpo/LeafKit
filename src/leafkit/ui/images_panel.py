@@ -10,7 +10,7 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 from PySide6.QtCore import QSize, Qt, QThread, Signal
-from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent, QIcon, QPixmap
+from PySide6.QtGui import QColor, QDragEnterEvent, QDragMoveEvent, QDropEvent, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -38,7 +38,7 @@ from leafkit.core.images import (
 )
 from leafkit.ui.job_panel import JobPanel
 from leafkit.ui.settings import Settings
-from leafkit.ui.widgets import PathPicker, preferred_output_folder
+from leafkit.ui.widgets import PathPicker, paint_empty_list_hint, preferred_output_folder
 
 IMAGE_FILTER = "Images (*.jpg *.jpeg *.png *.webp *.bmp *.tif *.tiff);;All files (*)"
 # Generate previews larger than they are displayed so scaling stays sharp.
@@ -131,6 +131,11 @@ class _ImageList(QListWidget):
         super().dropEvent(event)
         self.order_changed.emit()
 
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self.count() == 0:
+            paint_empty_list_hint(self.viewport(), "Drop images here or click Add images… to begin")
+
 
 class ImagesPanel(JobPanel):
     """List of images plus page/output options and one cancellable job."""
@@ -141,13 +146,14 @@ class ImagesPanel(JobPanel):
         self._manual_order = False
         self._items: dict[str, QListWidgetItem] = {}
         self._placeholder = QPixmap(_ICON_SIZE)
-        self._placeholder.fill(Qt.GlobalColor.lightGray)
+        self._placeholder.fill(QColor("#dfe5ec"))
 
         self._layout.addWidget(QLabel("Images to convert, in page order (drag to reorder):"))
         self.file_list = _ImageList()
         self.file_list.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
         self.file_list.setDefaultDropAction(Qt.DropAction.MoveAction)
         self.file_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self.file_list.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.file_list.setIconSize(_ICON_SIZE)
         self.file_list.setMinimumHeight(_ICON_SIZE.height() + 60)
         self.file_list.order_changed.connect(self._on_rows_moved)

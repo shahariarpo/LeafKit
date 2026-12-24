@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QUrl, Signal
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -40,6 +41,10 @@ class JobPanel(QWidget):
         self.progress_bar = QProgressBar()
         self.progress_bar.setRange(0, 1)
         self.progress_bar.setValue(0)
+        self._progress_anim = QPropertyAnimation(self.progress_bar, b"value", self)
+        self._progress_anim.setDuration(140)
+        self._progress_anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._folder_fade_anim: QPropertyAnimation | None = None
         self.status_label = QLabel("")
         self.status_label.setWordWrap(True)
         self.open_folder_button = QPushButton("Open folder")
@@ -83,6 +88,7 @@ class JobPanel(QWidget):
         self._result_folder = None
         self.open_folder_button.setVisible(False)
         self.status_label.setText("Working…")
+        self._progress_anim.stop()
         self.progress_bar.setRange(0, 0)
         self.progress_bar.setValue(0)
         self.run_button.setEnabled(False)
@@ -141,6 +147,7 @@ class JobPanel(QWidget):
         self.run_button.setEnabled(True)
         self._set_editing_enabled(True)
         self._refresh_run_enabled()
+        self._progress_anim.stop()
         self.progress_bar.setRange(0, 1)
         self.progress_bar.setValue(1 if outcome is not None and outcome[0] == "success" else 0)
         self.busy_changed.emit(False)
@@ -160,10 +167,19 @@ class JobPanel(QWidget):
 
     def _on_progress(self, done: int, total: int) -> None:
         if total <= 0:
+            self._progress_anim.stop()
             self.progress_bar.setRange(0, 0)
             return
-        self.progress_bar.setRange(0, total)
-        self.progress_bar.setValue(min(done, total))
+        target = min(done, total)
+        if self.progress_bar.maximum() != total:
+            self.progress_bar.setRange(0, total)
+        if not self.isVisible():
+            self.progress_bar.setValue(target)
+            return
+        self._progress_anim.stop()
+        self._progress_anim.setStartValue(self.progress_bar.value())
+        self._progress_anim.setEndValue(target)
+        self._progress_anim.start()
 
     def _handle_success(self, result: object) -> None:
         self.status_label.setText("Done.")
@@ -179,6 +195,21 @@ class JobPanel(QWidget):
         self.status_label.setText(text)
         self._result_folder = folder
         self.open_folder_button.setVisible(True)
+        if self.isVisible():
+            if self._folder_fade_anim is not None:
+                self._folder_fade_anim.stop()
+                self._folder_fade_anim.deleteLater()
+            effect = QGraphicsOpacityEffect(self.open_folder_button)
+            effect.setOpacity(0.0)
+            self.open_folder_button.setGraphicsEffect(effect)
+            anim = QPropertyAnimation(effect, b"opacity", self)
+            anim.setDuration(180)
+            anim.setStartValue(0.0)
+            anim.setEndValue(1.0)
+            anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+            anim.finished.connect(lambda: self.open_folder_button.setGraphicsEffect(None))
+            self._folder_fade_anim = anim
+            anim.start()
 
     def _open_result_folder(self) -> None:
         if self._result_folder is not None:

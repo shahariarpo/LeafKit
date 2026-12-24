@@ -28,10 +28,10 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QSizePolicy,
     QSlider,
-    QStackedWidget,
     QWidget,
 )
 
+from leafkit import __version__
 from leafkit.core.errors import LeafKitError, OutputExistsError
 from leafkit.core.pagedoc import PagePlan
 from leafkit.ui.compress_panel import CompressPanel
@@ -50,6 +50,7 @@ from leafkit.ui.thumbnail_view import (
     ThumbnailView,
     dropped_pdf,
 )
+from leafkit.ui.widgets import FadeStackedWidget
 
 ZOOM_STEP = 20
 
@@ -147,7 +148,7 @@ class MainWindow(QMainWindow):
         self.sidebar.setFixedWidth(SIDEBAR_WIDTH)
         self.sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
-        self.pages = QStackedWidget(self)
+        self.pages = FadeStackedWidget(self)
         self.pages.addWidget(self.view)
         self.pages.addWidget(self.merge_panel)
         self.pages.addWidget(self.split_panel)
@@ -262,6 +263,10 @@ class MainWindow(QMainWindow):
         self.zoom_reset_action.setShortcut(QKeySequence("Ctrl+0"))
         self.zoom_reset_action.triggered.connect(lambda: self._set_zoom(DEFAULT_THUMBNAIL_WIDTH))
 
+        self.about_action = QAction("&About LeafKit", self)
+        self.about_action.setMenuRole(QAction.MenuRole.AboutRole)
+        self.about_action.triggered.connect(self.open_about)
+
     def _build_menus(self) -> None:
         file_menu = self.menuBar().addMenu("&File")
         file_menu.addAction(self.open_action)
@@ -290,6 +295,9 @@ class MainWindow(QMainWindow):
         view_menu.addAction(self.zoom_out_action)
         view_menu.addAction(self.zoom_reset_action)
 
+        help_menu = self.menuBar().addMenu("&Help")
+        help_menu.addAction(self.about_action)
+
     def _build_toolbar(self) -> None:
         toolbar = self.addToolBar("Main")
         toolbar.setMovable(False)
@@ -317,6 +325,7 @@ class MainWindow(QMainWindow):
         self.zoom_slider.setRange(MIN_THUMBNAIL_WIDTH, MAX_THUMBNAIL_WIDTH)
         self.zoom_slider.setValue(DEFAULT_THUMBNAIL_WIDTH)
         self.zoom_slider.setFixedWidth(180)
+        self.zoom_slider.setToolTip(f"Thumbnail width: {DEFAULT_THUMBNAIL_WIDTH} px")
         self.zoom_slider.valueChanged.connect(self._set_zoom)
         toolbar.addWidget(self.zoom_slider)
 
@@ -528,8 +537,10 @@ class MainWindow(QMainWindow):
 
     def _set_zoom(self, width: int) -> None:
         self.view.set_thumbnail_width(width)
+        actual = self.view.thumbnail_width
         self.zoom_slider.blockSignals(True)
-        self.zoom_slider.setValue(self.view.thumbnail_width)
+        self.zoom_slider.setValue(actual)
+        self.zoom_slider.setToolTip(f"Thumbnail width: {actual} px")
         self.zoom_slider.blockSignals(False)
 
     # -- state ---------------------------------------------------------
@@ -623,6 +634,19 @@ class MainWindow(QMainWindow):
             self._apply_theme()
             self.split_panel.apply_settings()
             self.compress_panel.apply_settings()
+
+    def open_about(self) -> None:
+        QMessageBox.about(
+            self,
+            "About LeafKit",
+            (
+                f"<h3>LeafKit {__version__}</h3>"
+                "<p>Fast, fully offline desktop PDF toolkit.</p>"
+                "<p>Rotate, reorder, delete, merge, split, compress PDFs, "
+                "and convert images to PDF — all locally on your computer. "
+                "No data ever leaves your device.</p>"
+            ),
+        )
 
     def _apply_theme(self) -> None:
         app = QApplication.instance()
