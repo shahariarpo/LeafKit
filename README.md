@@ -3,6 +3,10 @@
 A fast, fully offline desktop app to rotate, split, merge, compress, and create
 PDFs from images. No data ever leaves your computer.
 
+| Light theme | Dark theme |
+| :---: | :---: |
+| ![LeafKit page editor in light theme](docs/screenshots/edit-light.png) | ![LeafKit page editor in dark theme](docs/screenshots/edit-dark.png) |
+
 ## Features
 
 - **Page editor** — view a lazy-rendered thumbnail grid, select pages, rotate
@@ -146,6 +150,12 @@ leaves no partial output; other tools only write their final output once
 processing completes.
 When a job finishes, **Open folder** opens the output location. Only one tool
 job can run at a time.
+
+| Merge | Split |
+| :---: | :---: |
+| ![Merge PDFs tool](docs/screenshots/merge-dark.png) | ![Split PDF tool](docs/screenshots/split-light.png) |
+| **Compress** | **Images to PDF** |
+| ![Compress PDF tool](docs/screenshots/compress-light.png) | ![Images to PDF tool](docs/screenshots/images-dark.png) |
 
 ## Settings & Recent Files
 
