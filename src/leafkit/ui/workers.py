@@ -1,6 +1,6 @@
 """Background jobs for the merge, split, compress, and save screens.
 
-The UI never blocks (AGENT.md section 3): each job runs in a ``QThread`` and
+The UI never blocks: each job runs in a ``QThread`` and
 reports progress through signals. The job callable receives the two core hooks
 it needs, ``progress(done, total)`` and ``cancelled()``.
 """

@@ -2,8 +2,7 @@
 ;
 ; Builds dist\LeafKit-Setup-<version>.exe from the PyInstaller one-folder
 ; output at dist\LeafKit\. Using a one-folder build plus an installer avoids
-; the antivirus false positives that single-file PyInstaller exes trigger
-; (see AGENT.md section 5).
+; the antivirus false positives that single-file PyInstaller exes trigger.
 ;
 ; Usage, from the repository root (after PyInstaller has run):
 ;   iscc packaging\windows\leafkit.iss

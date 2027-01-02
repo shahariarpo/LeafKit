@@ -6,7 +6,7 @@ Usage, from the repository root:
     pyinstaller packaging/pyinstaller.spec --noconfirm
 
 Produces a one-folder build at dist/LeafKit/ (one-folder avoids the antivirus
-false positives that single-file executables attract; see AGENT.md section 5).
+false positives that single-file executables attract).
 
 Only the Qt modules this app actually uses are bundled. PySide6 ships QML,
 Quick, QtPdf, and a virtual keyboard, and the wheels' hooks collect them

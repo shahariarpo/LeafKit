@@ -1,6 +1,6 @@
 """Safe file handling: input checks, atomic writes, and multi-output commits.
 
-Rule (AGENT.md section 3): never write the destination directly. Write a
+Rule: never write the destination directly. Write a
 temporary file in the destination folder, flush it to disk, then rename it
 into place. A crash or exception therefore never leaves a half-written file
 and never touches the original document.

@@ -384,8 +384,10 @@ def test_dragging_to_empty_space_moves_page_to_bottom(qtbot, small_pdf: Path) ->
     mime.setData(PAGE_MIME_TYPE, b"0")
 
     empty_space = QPoint(view.viewport().width() - 10, view.viewport().height() - 10)
+    # The QPointF overload is the non-deprecated QDragMoveEvent constructor;
+    # the QPoint overload is deprecated in Qt 6.12.
     move = QDragMoveEvent(
-        empty_space,
+        QPointF(empty_space),
         Qt.DropAction.MoveAction,
         mime,
         Qt.MouseButton.LeftButton,
@@ -413,7 +415,7 @@ def test_drag_leave_clears_drop_indicator(qtbot, small_pdf: Path) -> None:
     rect = view.visualRect(view.model().index(1))
 
     move = QDragMoveEvent(
-        rect.center(),
+        QPointF(rect.center()),
         Qt.DropAction.MoveAction,
         mime,
         Qt.MouseButton.LeftButton,

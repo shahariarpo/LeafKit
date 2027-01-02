@@ -1,6 +1,6 @@
 """Progress reporting and cancellation hooks for long-running core work.
 
-The core stays UI-free (AGENT.md section 3), so instead of touching widgets it
+The core stays UI-free, so instead of touching widgets it
 accepts two small callbacks:
 
 ``progress(done, total)``

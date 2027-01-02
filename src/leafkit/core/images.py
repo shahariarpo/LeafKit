@@ -5,7 +5,7 @@ without re-encoding them, so conversion is fast and pixel-lossless. Images that
 need a transformation -- alpha channels, mirrored EXIF orientations -- are
 re-encoded through Pillow instead, one at a time.
 
-The core stays UI-free (AGENT.md section 3): progress and cancellation use the
+The core stays UI-free: progress and cancellation use the
 callbacks from :mod:`leafkit.core.progress`. Each image is staged as a
 single-page PDF before being merged, so a 500-image batch never holds every
 source image in memory. Outputs are written atomically and the originals are

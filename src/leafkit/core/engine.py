@@ -1,6 +1,6 @@
 """Merge, split, rotate, delete, and reorder PDF pages.
 
-This module is UI-free (AGENT.md section 3): it must never import PySide6.
+This module is UI-free: it must never import PySide6.
 Every public function is atomic: it either produces the complete output file
 or leaves the destination untouched.
 """

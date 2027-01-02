@@ -72,12 +72,18 @@ class _PreviewLoader(QThread):
         self._queue: deque[Path] = deque()
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        # Guarded by ``_lock``: True while the worker may still pick up queued
+        # work. ``isRunning()`` alone races -- the worker can still report
+        # "running" a moment after it has seen an empty queue and decided to
+        # stop -- so ``add`` and the worker coordinate through this flag.
+        self._running = False
 
     def add(self, paths: Sequence[Path]) -> None:
         with self._lock:
             self._queue.extend(paths)
-            if self.isRunning():
+            if self._running:
                 return
+            self._running = True
         self.start()
 
     def stop(self) -> None:
@@ -88,6 +94,7 @@ class _PreviewLoader(QThread):
         while not self._stop.is_set():
             with self._lock:
                 if not self._queue:
+                    self._running = False
                     return
                 path = self._queue.popleft()
             try:
@@ -95,6 +102,9 @@ class _PreviewLoader(QThread):
             except Exception:  # a bad image simply gets no preview
                 continue
             self.preview.emit(str(path), png)
+        # Stopped via stop(): release the flag so a later add can restart us.
+        with self._lock:
+            self._running = False
 
 
 class _ImageList(QListWidget):

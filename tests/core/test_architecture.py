@@ -1,4 +1,4 @@
-"""Architecture guard: the core must stay UI-free (AGENT.md section 3)."""
+"""Architecture guard: the core must stay UI-free."""
 
 from __future__ import annotations
 

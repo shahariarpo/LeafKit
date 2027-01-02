@@ -1,7 +1,7 @@
 """Local application settings, stored with :class:`QSettings`.
 
 Everything here stays on the user's computer. There is no network code and no
-telemetry (AGENT.md section 3). Tests inject their own ``QSettings`` backend so
+telemetry. Tests inject their own ``QSettings`` backend so
 they never touch the real configuration.
 """
 

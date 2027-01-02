@@ -3,7 +3,7 @@
 #
 # IMPORTANT: run this on Ubuntu 22.04 (or its container image), never on a
 # rolling distro. AppImages link against the host glibc; a build from a newer
-# distro will not start on older systems (AGENT.md sections 4 and 5).
+# distro will not start on older systems.
 #
 # On a non-Ubuntu host, use a container:
 #   docker run --rm -v "$PWD:/src" -w /src ubuntu:22.04 bash -c '
