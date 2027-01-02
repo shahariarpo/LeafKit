@@ -1,7 +1,7 @@
 """Page rasterization with PDFium and a small LRU cache.
 
 Rendering returns PNG bytes instead of a ``QImage`` so this module stays
-UI-free (AGENT.md section 3). The thumbnail view converts the PNG to a
+UI-free. The thumbnail view converts the PNG to a
 ``QPixmap`` on the GUI thread.
 
 Rotation is applied on top of the page's own ``/Rotate``; PDFium already

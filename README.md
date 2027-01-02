@@ -259,21 +259,22 @@ In headless environments (no display server), run tests with:
 QT_QPA_PLATFORM=offscreen pytest
 ```
 
-CI runs lint and tests on Linux and Windows with Python 3.11 and 3.12 for every
-push and pull request (`.github/workflows/test.yml`). Packaging builds remain
-tag/manual-only in `.github/workflows/build.yml`.
+CI runs lint on Python 3.12 and the test suite on Linux and Windows against
+Python 3.11 and 3.12 for every push and pull request
+(`.github/workflows/test.yml`). Packaging builds remain tag/manual-only in
+`.github/workflows/build.yml`.
 
 ## Performance
 
-Measured with `python scripts/benchmark.py` on Linux 7.3.8-1-cachyos (x86_64),
-AMD Ryzen 5 7600 6-Core Processor, 30 GiB RAM, Python 3.14.10, LeafKit 0.1.0:
+Measured with `python scripts/benchmark.py` on Linux 7.4.0-6-cachyos (x86_64),
+AMD Ryzen 5 7600 6-Core Processor, 30 GiB RAM, Python 3.14.10, LeafKit 1.0.0:
 
 | Operation | Result |
 | --- | --- |
 | Open 500-page PDF (`PagePlan.from_pdf`) | 0.00 s |
-| Render first thumbnail (180 px) | 0.01 s |
-| Merge 20 files (500 pages total) | 0.03 s |
-| Compress 217.3 MB PDF (`Balanced`) | 2.29 s (217.3 MB → 10.2 MB, 95% saved) |
+| Render first thumbnail (180 px) | 0.00 s |
+| Merge 20 files (500 pages total) | 0.02 s |
+| Compress 217.3 MB PDF (`Balanced`) | 3.08 s (217.3 MB → 44.2 MB, 80% saved) |
 
 ## Packaging
 

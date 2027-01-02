@@ -73,12 +73,18 @@ class _ThumbnailLoader(QThread):
         self._queue: deque[Path] = deque()
         self._lock = threading.Lock()
         self._stop = threading.Event()
+        # Guarded by ``_lock``: True while the worker may still pick up queued
+        # work. ``isRunning()`` alone races -- the worker can still report
+        # "running" a moment after it has seen an empty queue and decided to
+        # stop -- so ``add`` and the worker coordinate through this flag.
+        self._running = False
 
     def add(self, paths: list[Path]) -> None:
         with self._lock:
             self._queue.extend(paths)
-            if self.isRunning():
+            if self._running:
                 return
+            self._running = True
         self.start()
 
     def stop(self) -> None:
@@ -89,6 +95,7 @@ class _ThumbnailLoader(QThread):
         while not self._stop.is_set():
             with self._lock:
                 if not self._queue:
+                    self._running = False
                     return
                 path = self._queue.popleft()
             try:
@@ -96,6 +103,9 @@ class _ThumbnailLoader(QThread):
             except Exception:  # a bad page simply keeps its placeholder
                 continue
             self.preview.emit(str(path), png)
+        # Stopped via stop(): release the flag so a later add can restart us.
+        with self._lock:
+            self._running = False
 
 
 class _FileList(QListWidget):
